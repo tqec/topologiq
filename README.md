@@ -5,16 +5,13 @@
 
 ## ✨ Overview
 The general algorithmic rationale is as follows:
-- Topologiq traverses the input circuit one edge at a time.
-  - Several graph traversing subroutines available, including several BFS flavours.
-  - Additional graph traversing subroutines are welcome: [open an issue here to contribute additional graph traversing subroutines](https://github.com/tqec/topologiq/issues/new/choose).
-- On each iteration, Topologiq greedily converts the edge into the shortest topologically-correct 3D path it can find.
-  - Realised paths often correspond to the actual shortest path *possible given constraints*.
-  - The value function can be used to influence path choices, an aspect of Topologiq that welcomes improvements: [open an issue here to give the value function a go](https://github.com/tqec/topologiq/issues/new/choose).
+- This
+- That
+- Something else
 
 An animated visualisation is given below.
 
-![Algorithmic lattice surgery of three CNOTs using Topologiq](./docs/media/cnots.gif)
+![Algorithmic lattice surgery of three CNOTs using Topologiq](./assets/media/cnots.gif)
 
 *Figure 1. Algorithmic lattice surgery of three CNOTs using Topologiq.*
 
@@ -25,18 +22,16 @@ Topologiq supports the following gate set and combinations thereof:
 
 | CLIFFORD | | NON-CLIFFORD | |
 | -------- | ------------ | ------------ | ------------ |
-| **X, Z, I:** | ![Block pattern (X/Z/I)](./docs/media/xzi.png) | **Cultivation:** | ![Block pattern (MSC)](./docs/media/msc.png) |
-| **CNOT, CZ:** | ![Block pattern (CNOT/CZ)](./docs/media/cnot_cz.png) | **Conditional:** | ![Block pattern (MSC)](./docs/media/conditional.png)  |
-| **Hadamard:** | ![Block pattern (Hadamard)](./docs/media/hadamard.png) | **T:** | ![Block pattern (T)](./docs/media/t.png) |
-| **Y:** | ![Block pattern (Y)](./docs/media/yi.png) |  |  |
-| **S:** | ![Block pattern (S)](./docs/media/s.png) |  |  |
+| **X, Z, I:** | ![Block pattern (X/Z/I)](./assets/media/xzi.png) | **Cultivation:** | ![Block pattern (MSC)](./assets/media/msc.png) |
+| **CNOT, CZ:** | ![Block pattern (CNOT/CZ)](./assets/media/cnot_cz.png) | **Conditional:** | ![Block pattern (MSC)](./assets/media/conditional.png)  |
+| **Hadamard:** | ![Block pattern (Hadamard)](./assets/media/hadamard.png) | **T:** | ![Block pattern (T)](./assets/media/t.png) |
+| **Y:** | ![Block pattern (Y)](./assets/media/yi.png) |  |  |
+| **S:** | ![Block pattern (S)](./assets/media/s.png) |  |  |
 
 ## 🏛️ Architecture
-Topologiq is designed to be (or at the very least, become) highly modular. The final goal is to allow others to easily use tailored components and/or develop end-to-end "flavours" re-interpreting several components.
+Topologiq is designed to be (or at the very least, become) highly modular. The final goal is to allow anyone to easily modify aspects of Topologiq and even develop end-to-end "flavours" re-interpreting several components.
 
 An overview of Topologiq's general architecture is available [here](docs/concepts/architecture.md).
-
-> Currently, an area where contributors could make a massive difference in the short term is CI/CD workflows for testing and benchmarking. Leaving these "for later" helped in that it enabled rapid experimentation and iteration. However, the codebase is becoming a bit too large to keep it like that.  [Open an issue to contribute a CI/CD](https://github.com/tqec/topologiq/issues/new/choose).
 
 ## 🛠 Install
 Currently, the best way to test **Topologiq** is to clone the repository, recreate the environment, and install dependencies.
@@ -83,17 +78,11 @@ There is a growing number of examples showing how to use Topologiq in a variety 
 
 ### Beginner
 Examples of how to use Topologiq with circuits designed in a number of frameworks compatible with Topologiq:
-- [Using ***PyZX*** circuits in Topologiq (CNOTs, small)](docs/examples/pyzx_cnots.ipynb).[^1]
-- [How to use Topologiq with ***QASM*** files (CNOTs, multiple)](docs/examples/qasm_panel.py).
-- [How to use with a ***Qiskit*** circuit (GHZ)](docs/examples/qiskit_ghz.py).
-- [Using ***Qrisp*** circuits with Topologiq (H-Z-S-T)](docs/examples/qrisp_combo.ipynb).[^1]
-- $\textcolor{red}{\textsf{[Pending]}}$ Other qBraid supported formats: [Open an issue to contribute an example](https://github.com/tqec/topologiq/issues/new/choose).
-- $\textcolor{red}{\textsf{[Pending]}}$ Other circuit design framework able to output QASM: [Open an issue to contribute an example](https://github.com/tqec/topologiq/issues/new/choose).
+- 
 
 ### Intermediate
 Examples using Topologiq programmatically and with human-readable output files in [BGRAPH](src/topologiq/assets/cnots.bgraph) format.
-- [Verifiable lattice surgery with *PyZX* and Topologiq (Steane)](docs/examples/steane_verified.ipynb).[^1]
-- [Using Topologiq with random PyZX graphs and producing a ***BGRAPH file as primary output*** (Clifford & non-Clifford)](docs/examples/pyzx_random.py).
+- 
 
 ### Advanced
 Examples of how to use Topologiq with [TQEC/tqec](https://github.com/tqec/tqec).
@@ -101,7 +90,6 @@ Examples of how to use Topologiq with [TQEC/tqec](https://github.com/tqec/tqec).
 - $\textcolor{red}{\textsf{[Pending]}}$ Using Topologiq from within a TQEC environment: [Open an issue to contribute an example](https://github.com/tqec/topologiq/issues/new/choose).
 
 ## 🕹️ Desktop UX
-
 Topologiq has an interactive User Interface (UX) powered jointly by [qBraid](https://github.com/qBraid/qBraid), [PyZX](https://github.com/zxcalc/pyzx), [ZXLive](https://github.com/zxcalc/zxlive) and, of course, Topologiq.
 
 The UX is highly recommended for:
@@ -145,5 +133,3 @@ Please join the [Google group](https://groups.google.com/g/tqec-design-automatio
 <br />
 <br />
 <br />
-
-[^1]: Documents currently demonstrate basic usage but could be improved and expanded. [Open an issue to improve or expand](https://github.com/tqec/topologiq/issues/new/choose).

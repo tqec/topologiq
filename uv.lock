@@ -930,12 +930,6 @@ wheels = [
 ]
 
 [[package]]
-name = "integration"
-version = "1"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/53/06/2d4d74ac16c9af40fd3c7bb695a7fbe54e047e8d9abf4e6b0b175cd775ff/Integration_1.tar.gz", hash = "sha256:1632215e44fd68baefb4969141265f6bf75871641ff8e0c0adb939b24b8f1771", size = 1728, upload-time = "2016-07-10T13:39:16.37Z" }
-
-[[package]]
 name = "ipykernel"
 version = "7.2.0"
 source = { registry = "https://pypi.org/simple" }
@@ -4037,7 +4031,6 @@ dependencies = [
 all = [
     { name = "asteval" },
     { name = "deptry" },
-    { name = "integration" },
     { name = "notebook" },
     { name = "pygments" },
     { name = "pyinstrument" },
@@ -4051,7 +4044,6 @@ all = [
 ]
 dev = [
     { name = "deptry" },
-    { name = "integration" },
     { name = "notebook" },
     { name = "pyinstrument" },
     { name = "ruff" },
@@ -4093,7 +4085,6 @@ requires-dist = [
 all = [
     { name = "asteval", specifier = ">=1.0.8" },
     { name = "deptry", specifier = ">=0.24.0" },
-    { name = "integration", specifier = ">=1" },
     { name = "notebook", specifier = ">=7.5.0" },
     { name = "pygments", specifier = ">=2.19.2" },
     { name = "pyinstrument", specifier = ">=5.1.2" },
@@ -4106,7 +4097,6 @@ all = [
 ]
 dev = [
     { name = "deptry", specifier = ">=0.24.0" },
-    { name = "integration", specifier = ">=1" },
     { name = "notebook", specifier = ">=7.5.0" },
     { name = "pyinstrument", specifier = ">=5.1.2" },
     { name = "ruff", specifier = "==0.14.7" },
