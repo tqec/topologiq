@@ -21,7 +21,6 @@ from typing import ClassVar
 
 import numpy as np
 
-from topologiq.core.beams import CubeBeams
 from topologiq.utils.classes import StandardCoord
 from topologiq.utils.zx import ZXColors, kind_to_zx_type
 
@@ -330,8 +329,6 @@ class CandidatePath:
     """A 3D path between the cubes corresponding to two nodes/spiders in the input ZX graph."""
 
     full_path: list[tuple[StandardCoord, ZXBlock]]
-    tgt_beams: CubeBeams
-    tgt_beams_short: CubeBeams
     beams_broken_by_path: int
     tgt_unobstr_exit_n: int
 

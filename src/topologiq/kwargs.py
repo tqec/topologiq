@@ -1,61 +1,39 @@
-"""Hyperparameters for use by the algorithm.
+"""Hyperparameters used variously across Topologiq, passed as KWARGs across Topologiq.
 
 Usage:
-    Import hyperparameters before calling Topologiq on a circuit,
-        and give them as **kwargs to Topologiq's main runner.
+    KWARGs will **always** auto-complete against the defaults in this file.
+    You can also override KWARGS by feeding them to the MetaGraph during initialisation.
 
 Example:
     The following demonstrates how you would call and use hyperparameters.
 
     ::
 
-        # Import the hyperparameters.
-        from topologiq.run_hyperparams import LENGTH_OF_BEAMS, VALUE_FUNCTION_HYPERPARAMS
-        # ...
+        # Import specific hyperparameters
+        from topologiq.kwargs import PATH_LEN_WEIGHT, BROKEN_BEAMS_WEIGHT
 
-        # Assemble hyperparameters as kwargs
+        # Overwrite some KWARGs
+        # Note. KWARGs not given explicitly autocomplete using the defaults in this file
         kwargs = {
-            "weights": VALUE_FUNCTION_HYPERPARAMS,
-            "first_id_strategy": FIRST_ID_STRATEGY,
-            "beams_len_short": BEAMS_SHORT_LEN,
-            "seed": SEED,
-            "animate": ANIMATE,
-            "max_attempts": MAX_ATTEMPTS,
-            "stop_on_first_success": STOP_ON_FIRST_SUCCESS,
-            "min_succ_rate": MIN_SUCC_RATE,
-            "strip_ports": STRIP_PORTS,
-            "hide_ports": HIDE_PORTS,
-            "log_stats": LOG_STATS,
-            "log_stats_id": None,
-            "debug": DEBUG,
+            "path_len_weight": PATH_LEN_WEIGHT - 1
+            "debug": 3
         }
-        # ...
+        meta_graph = MetaGraph(l, w, **kwargs)
 
-        # Give hyperparameters to Topologiq as **kwargs
-        if circuit_name and simple_graph["nodes"] and simple_graph["edges"]:
-            _, _, _, _ = runner(
-                simple_graph,
-                circuit_name,
-                fig_data=None,
-                first_cube=(None, None),
-                **kwargs,
-            )
-
-Notes:
-    It follows from the example above that it is also possible to give Topologiq
-        an entirely different set of hyperparameters.
 
 """
 
-# Weights for the main value function to choose best path
-# Hyperparams A tuple of integers where 1st item weighs the length of path and 2nd the number of beams broken by path.
-# Z_stretch: Int or None, to favour paths that move along Z axis and apply graph bounds.
-# Gravity: Int or None, to favour paths that end closer to a specific point in graph
-VALUE_FUNCTION_HYPERPARAMS = (-1, -1)
+# Value function weights
+# PATH_LEN [int, negative]: Punish long paths
+# BORKEN_BEAMS [int, negative]: Punish paths that break many beams
+# GRAVITY [int, positive]: Reward paths that stay closer to a specific gravity point
+# Z_STRETCH [int, positive]: Increase lengths of some paths along Z-axi
+PATH_LEN_WEIGHT = -1
+BROKEN_BEAMS_WEIGHT = -1
 Z_STRETCH = 0
 GRAVITY = 0
 
-# Strategy for selecting the ID of the first spider processed by the algorithm
+# Strategy to select the ID of the first spider to process
 # - first-spider: Select lowest ID non-boundary spider (typically first spider on first qubit)
 # - random: Pick randomly from all non-boundary spiders
 # - centrality-random: Pick randomly from a list of central spiders
@@ -72,30 +50,8 @@ FIRST_ID_STRATEGY = "first-spider"
 # - tfs: A modified BFS that traverses the central qubit and places T- and S-gates before traversing the rest of the graph.
 GRAPH_TRAVERSE_MODE = "bfs-cross"
 
-# Length of short beams
-# (Long beams are always np.inf)
-BEAMS_SHORT_LEN = 2
-
 # Single seed to use across any randomised operations
 SEED = None
-
-# Max. number of runs for any given circuit
-MAX_ATTEMPTS = 1
-
-# Stop on first successful outcome for a given circuit or force multiple runs for same circuit
-STOP_ON_FIRST_SUCCESS = True
-
-# Force pathfinder to return more paths
-MIN_SUCC_RATE = 60
-
-# Eliminate boundary spiders from ZX graph before processing
-STRIP_PORTS = False
-
-# Hide boundary spiders/ports in any 3D visualisations
-HIDE_PORTS = False
-
-# Trigger automated performance metrics logs
-LOG_STATS = False
 
 # Turn debug mode on, with increasing level of stringency: 0 -> 4
 DEBUG = 0
@@ -111,6 +67,3 @@ TWINS = True
 
 # Whether to trigger any post-processing
 POST_PROCESS = False
-
-# Skip intermediate block in Y-cube and place direct
-TWISTED_Y = False
