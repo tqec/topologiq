@@ -16,9 +16,9 @@ if TYPE_CHECKING:
     from topologiq.utils.classes import StandardCoord
 
 
-#######################
-# MANHATTAN DISTANCES #
-#######################
+####################
+# SIMPLE DISTANCES #
+####################
 @lru_cache
 def get_manhattan(src_coords: StandardCoord, tgt_coords: StandardCoord) -> int:
     """Calculate the Manhattan distance between any two (x, y, z) coordinates.
@@ -35,6 +35,9 @@ def get_manhattan(src_coords: StandardCoord, tgt_coords: StandardCoord) -> int:
     return np.sum(np.abs(np.array(src_coords) - np.array(tgt_coords)))
 
 
+######################
+# MULTIPLE DISTANCES #
+######################
 def get_max_manhattan(src_coord: StandardCoord, all_coords: list[StandardCoord]) -> int:
     """Calculate the maximum Manhattan distance between a coordinate and a list of coordinates.
 

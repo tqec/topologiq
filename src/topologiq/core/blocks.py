@@ -36,6 +36,7 @@ class ZXBlockRegistry:
     """Registry to create and hold ZXBlock instances."""
 
     cache: ClassVar[dict[str, ZXBlock]] = {}
+    all_kinds: ClassVar[list[str]] = ["XZX", "XXZ", "ZXX", "ZXZ", "ZZX", "XZZ"]
 
     @classmethod
     def get_create(cls, zx_type: str | None = None, kind: str | None = None):
@@ -100,6 +101,8 @@ class ZXBlock:
             "X": ["ZXZ", "ZZX", "XZZ"],
             "Z": ["XZX", "XXZ", "ZXX"],
             "O": ["OOO"],
+            "Y": ["YYO"],
+            "T": ["TTO"],
         }
 
         if self.zx_type not in fams:

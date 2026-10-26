@@ -1,0 +1,18 @@
+# Topologiq
+
+> **Topologiq** is tool to convert quantum circuits into logical versions of themselves.
+
+It is based on the surface code. It consumes a PyZX graph (which can be generated from a circuit created with variety of circuit design frameworks) and outputs what is known in quantum computing as a space-time diagram or "BlockGraph".
+
+## Structure
+The codebase is structured as follows:
+```
+
+```
+
+## AI guidance
+- [AI guidance is available in the `ai/` folder](./ai/).
+
+## Docs
+- [Human and machine readable documentation is available in the `/docs/` folder](./docs/)
+- [Usage examples are available as part of the documentation in the `/docs/examples/` folder](./docs/examples/)

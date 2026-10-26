@@ -1,0 +1,92 @@
+"""Example of how to use Topologiq to perform LS with predefined PyZX graphs."""
+
+import sys
+from pathlib import Path
+
+from topologiq.core.bgraph import BlockGraph
+from topologiq.core.compile import CompileManager
+from topologiq.core.mgraph import MetaGraph
+from topologiq.input.zx_manager import ZXGraphManager
+from topologiq.utils.log import setup_logging
+
+#########
+# PATHS #
+#########
+REPO_ROOT: Path = Path(__file__).resolve().parents[2]
+OUTPUT_DIR = REPO_ROOT / "output/"
+MEDIA_DIR = REPO_ROOT / "output/media"
+ASSETS_DIR = REPO_ROOT / "assets/circuits"
+
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+    from assets.circuits import pyzx_graphs
+
+###########
+# LOGGING #
+###########
+setup_logging()
+
+##########
+# KWARGS #
+##########
+# Only give KWARGs that deviate from defaults (see `./src/topologiq/kwargs.py` for defaults).
+kwargs = {"debug": 0}
+
+#######
+# RUN #
+#######
+if __name__ == "__main__":
+    # Import all graphs available in PyZX graphs script and call LS on them
+    include = [
+        "xyi",
+        "memory",
+        "cnot_cz",
+        "one_hadamard",
+        "cnot",
+        "cnots",
+        "simple_mess",
+        "split_loops",
+        "hadamard_line",
+        "hadamard_bend",
+        "steane",
+        "hadamard_mess",
+        "ghz",
+        "yi",
+        "s",
+        "msc",
+        "t",
+        "ht",
+    ]
+
+    # Loop over available encoding functions
+    for graph_name in include:
+        # Update user
+        print(f"\n#####################\nGRAPH NAME: {graph_name}. \n#####################\n")
+
+        # Get PyZX graph
+        encoding_fx = getattr(pyzx_graphs, graph_name)
+        pyzx_graph = encoding_fx(draw_graph=False)
+        num_patch = 2
+        if graph_name in ["steane", "hadamard_mess"]:
+            num_patch = 3
+            kwargs["graph_traverse_mode"] = "bfs-cycles"
+        else:
+            num_patch = 2
+            kwargs["graph_traverse_mode"] = "bfs-layers"
+
+        # Create MGRAPH
+        mgraph = MetaGraph(num_patch_x=num_patch, num_patch_y=num_patch, num_patch_z=9)
+        # mgraph.vis_3d()
+
+        # PyZX -> AugmentedZXGraph
+        zx_graph_manager = ZXGraphManager()
+        aug_zx = zx_graph_manager.add_graph_from_pyzx(pyzx_graph, graph_key="input")
+
+        # Launch build manager and compile BGRAPH
+        builder = CompileManager(aug_zx=aug_zx, mgraph=mgraph, graph_name=graph_name, **kwargs)
+        bgraph: BlockGraph = builder.compile()
+
+        # Visualise & write outputs
+        # bgraph.vis()
+
+        # Visualise

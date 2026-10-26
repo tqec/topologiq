@@ -25,20 +25,20 @@ def xyi(draw_graph: bool = False) -> BaseGraph | GraphS:
         draw_graph: Whether to pop-up PyZX graph visualisation or not.
 
     Returns:
-        pyzx_graph: The PyZX graph corresponding to the requested circuit.
+        zx_graph: The PyZX graph corresponding to the requested circuit.
         fig: The Matplotlib figure of the graph.
 
     """
 
-    pyzx_circuit = zx.Circuit(1)
-    pyzx_circuit.add_gate("NOT", 0)
-    pyzx_graph = pyzx_circuit.to_graph()
-    rm_unnecessary_phases(pyzx_graph)
+    zx_circuit = zx.Circuit(1)
+    zx_circuit.add_gate("NOT", 0)
+    zx_graph = zx_circuit.to_graph()
+    rm_unnecessary_phases(zx_graph)
 
     if draw_graph:
-        zx.draw(pyzx_graph, labels=True)
+        zx.draw(zx_graph, labels=True)
 
-    return pyzx_graph
+    return zx_graph
 
 
 def memory(draw_graph: bool = False) -> BaseGraph | GraphS:
@@ -48,22 +48,22 @@ def memory(draw_graph: bool = False) -> BaseGraph | GraphS:
         draw_graph: Whether to pop-up PyZX graph visualisation or not.
 
     Returns:
-        pyzx_graph: The PyZX graph corresponding to the requested circuit.
+        zx_graph: The PyZX graph corresponding to the requested circuit.
         fig: The Matplotlib figure of the graph.
 
     """
 
-    pyzx_circuit = zx.Circuit(1)
-    pyzx_circuit.add_gate("Z", 0)
-    pyzx_circuit.add_gate("Z", 0)
-    pyzx_circuit.add_gate("Z", 0)
-    pyzx_graph = pyzx_circuit.to_graph()
-    rm_unnecessary_phases(pyzx_graph)
+    zx_circuit = zx.Circuit(1)
+    zx_circuit.add_gate("Z", 0)
+    zx_circuit.add_gate("Z", 0)
+    zx_circuit.add_gate("Z", 0)
+    zx_graph = zx_circuit.to_graph()
+    rm_unnecessary_phases(zx_graph)
 
     if draw_graph:
-        zx.draw(pyzx_graph, labels=True)
+        zx.draw(zx_graph, labels=True)
 
-    return pyzx_graph
+    return zx_graph
 
 
 def cnot_cz(draw_graph: bool = False) -> BaseGraph | GraphS:
@@ -73,24 +73,24 @@ def cnot_cz(draw_graph: bool = False) -> BaseGraph | GraphS:
         draw_graph: Whether to pop-up PyZX graph visualisation or not.
 
     Returns:
-        pyzx_graph: The PyZX graph corresponding to the requested circuit.
+        zx_graph: The PyZX graph corresponding to the requested circuit.
         fig: The Matplotlib figure of the graph.
 
     """
 
-    pyzx_circuit = zx.Circuit(1)
-    pyzx_circuit.add_gate("NOT", 0)
-    pyzx_circuit.add_gate("Z", 0)
-    pyzx_graph = pyzx_circuit.to_graph()
-    pyzx_graph.remove_vertices([0, 3])
-    pyzx_graph.set_inputs(tuple([1]))
-    pyzx_graph.set_outputs(tuple([2]))
-    rm_unnecessary_phases(pyzx_graph)
+    zx_circuit = zx.Circuit(1)
+    zx_circuit.add_gate("NOT", 0)
+    zx_circuit.add_gate("Z", 0)
+    zx_graph = zx_circuit.to_graph()
+    zx_graph.remove_vertices([0, 3])
+    zx_graph.set_inputs(tuple([1]))
+    zx_graph.set_outputs(tuple([2]))
+    rm_unnecessary_phases(zx_graph)
 
     if draw_graph:
-        zx.draw(pyzx_graph, labels=True)
+        zx.draw(zx_graph, labels=True)
 
-    return pyzx_graph
+    return zx_graph
 
 
 def one_hadamard(
@@ -102,28 +102,28 @@ def one_hadamard(
         draw_graph: Whether to pop-up PyZX graph visualisation or not.
 
     Returns:
-        pyzx_graph: The PyZX graph corresponding to the requested circuit.
+        zx_graph: The PyZX graph corresponding to the requested circuit.
         fig: The Matplotlib figure of the graph.
 
     """
 
     # Foundational circuit
-    pyzx_circuit = zx.Circuit(1)
+    zx_circuit = zx.Circuit(1)
 
     # GHZ encoding
-    pyzx_circuit.add_gates("Z H", 0)
-    pyzx_graph = pyzx_circuit.to_graph()
-    pyzx_graph.set_edge_type((1, 2), EdgeType.HADAMARD)
-    pyzx_graph.remove_vertices([0, 3])
-    pyzx_graph.set_inputs(tuple([1]))
-    pyzx_graph.set_outputs(tuple([2]))
-    rm_unnecessary_phases(pyzx_graph)
+    zx_circuit.add_gates("Z H", 0)
+    zx_graph = zx_circuit.to_graph()
+    zx_graph.set_edge_type((1, 2), EdgeType.HADAMARD)
+    zx_graph.remove_vertices([0, 3])
+    zx_graph.set_inputs(tuple([1]))
+    zx_graph.set_outputs(tuple([2]))
+    rm_unnecessary_phases(zx_graph)
 
     # Draw if needed
     if draw_graph:
-        zx.draw(pyzx_graph, labels=True)
+        zx.draw(zx_graph, labels=True)
 
-    return pyzx_graph
+    return zx_graph
 
 
 def cnot(draw_graph: bool = False) -> BaseGraph | GraphS:
@@ -133,19 +133,19 @@ def cnot(draw_graph: bool = False) -> BaseGraph | GraphS:
         draw_graph: Whether to pop-up PyZX graph visualisation or not.
 
     Returns:
-        pyzx_graph: The PyZX graph corresponding to the requested circuit.
+        zx_graph: The PyZX graph corresponding to the requested circuit.
         fig: The Matplotlib figure of the graph.
 
     """
 
-    pyzx_circuit = zx.Circuit(2)
-    pyzx_circuit.add_gate("CNOT", 1, 0)
-    pyzx_graph = pyzx_circuit.to_graph()
+    zx_circuit = zx.Circuit(2)
+    zx_circuit.add_gate("CNOT", 1, 0)
+    zx_graph = zx_circuit.to_graph()
 
     if draw_graph:
-        zx.draw(pyzx_graph, labels=True)
+        zx.draw(zx_graph, labels=True)
 
-    return pyzx_graph
+    return zx_graph
 
 
 def cnots(draw_graph: bool = False) -> BaseGraph | GraphS:
@@ -155,22 +155,22 @@ def cnots(draw_graph: bool = False) -> BaseGraph | GraphS:
         draw_graph: Whether to pop-up PyZX graph visualisation or not.
 
     Returns:
-        pyzx_graph: The PyZX graph corresponding to the requested circuit.
+        zx_graph: The PyZX graph corresponding to the requested circuit.
         fig: The Matplotlib figure of the graph.
 
     """
 
-    pyzx_circuit = zx.Circuit(2)
-    pyzx_circuit.add_gate("CNOT", 0, 1)
-    pyzx_circuit.add_gate("CNOT", 1, 0)
-    pyzx_circuit.add_gate("CNOT", 1, 0)
+    zx_circuit = zx.Circuit(2)
+    zx_circuit.add_gate("CNOT", 0, 1)
+    zx_circuit.add_gate("CNOT", 1, 0)
+    zx_circuit.add_gate("CNOT", 1, 0)
 
-    pyzx_graph = pyzx_circuit.to_graph()
+    zx_graph = zx_circuit.to_graph()
 
     if draw_graph:
-        zx.draw(pyzx_graph, labels=True)
+        zx.draw(zx_graph, labels=True)
 
-    return pyzx_graph
+    return zx_graph
 
 
 def simple_mess(
@@ -182,25 +182,28 @@ def simple_mess(
         draw_graph: Whether to pop-up PyZX graph visualisation or not.
 
     Returns:
-        pyzx_graph: The PyZX graph corresponding to the requested circuit.
+        zx_graph: The PyZX graph corresponding to the requested circuit.
         fig: The Matplotlib figure of the graph.
 
     """
+    # Foundational circuit
+    zx_circuit = zx.Circuit(3)
+    zx_circuit.add_gate("CNOT", 1, 2)
+    zx_circuit.add_gate("Z", 2)
+    zx_circuit.add_gate("CNOT", 1, 0)
+    zx_circuit.add_gate("CNOT", 0, 1)
+    zx_circuit.add_gate("Z", 2)
+    zx_circuit.add_gate("CNOT", 0, 2)
 
-    pyzx_circuit = zx.Circuit(3)
-    pyzx_circuit.add_gate("CNOT", 1, 2)
-    pyzx_circuit.add_gate("Z", 2)
-    pyzx_circuit.add_gate("CNOT", 1, 0)
-    pyzx_circuit.add_gate("CNOT", 0, 1)
-    pyzx_circuit.add_gate("Z", 2)
-    pyzx_circuit.add_gate("CNOT", 0, 2)
+    # Convert to graph and clean graph up
+    zx_graph = zx_circuit.to_graph()
+    rm_unnecessary_phases(zx_graph)
 
-    pyzx_graph = pyzx_circuit.to_graph()
-
+    # Draw if applicable
     if draw_graph:
-        zx.draw(pyzx_graph, labels=True)
+        zx.draw(zx_graph, labels=True)
 
-    return pyzx_graph
+    return zx_graph
 
 
 def split_loops(
@@ -212,7 +215,7 @@ def split_loops(
         draw_graph: Whether to pop-up PyZX graph visualisation or not.
 
     Returns:
-        pyzx_graph: The PyZX graph corresponding to the requested circuit.
+        zx_graph: The PyZX graph corresponding to the requested circuit.
         fig: The Matplotlib figure of the graph.
 
     """
@@ -241,7 +244,7 @@ def split_loops(
     }
 
     # Foundational graph
-    pyzx_graph = zx.Graph()
+    zx_graph = zx.Graph()
 
     # Add spiders
     for k, spider_ids in spiders.items():
@@ -264,19 +267,19 @@ def split_loops(
                 if spider_id in [12, 16]
                 else spider_id
             )
-            pyzx_graph.add_vertex(ty=k, index=spider_id, qubit=qubit, row=row)
+            zx_graph.add_vertex(ty=k, index=spider_id, qubit=qubit, row=row)
 
     for k, edge_pairs in edges.items():
         for u, v in edge_pairs:
-            pyzx_graph.add_edge((u, v), edgetype=k)
+            zx_graph.add_edge((u, v), edgetype=k)
 
-    pyzx_graph.set_outputs(spiders[0])
+    zx_graph.set_outputs(spiders[0])
 
     # Draw if needed
     if draw_graph:
-        zx.draw(pyzx_graph, labels=True)
+        zx.draw(zx_graph, labels=True)
 
-    return pyzx_graph
+    return zx_graph
 
 
 def bialg(
@@ -288,7 +291,7 @@ def bialg(
         draw_graph: Whether to pop-up PyZX graph visualisation or not.
 
     Returns:
-        pyzx_graph: The PyZX graph corresponding to the requested circuit.
+        zx_graph: The PyZX graph corresponding to the requested circuit.
         fig: The Matplotlib figure of the graph.
 
     """
@@ -312,46 +315,46 @@ def bialg(
     qubits = {0: [1, 5, 9, 11], 1: [2, 6, 10, 12], 2: [3]}
 
     # Foundational graph
-    pyzx_graph = zx.Graph()
+    zx_graph = zx.Graph()
 
     # Add spiders
     for k, spider_ids in spiders.items():
         for i, spider_id in enumerate(spider_ids):
-            pyzx_graph.add_vertex(ty=k, index=spider_id)
+            zx_graph.add_vertex(ty=k, index=spider_id)
 
     for k, edge_pairs in edges.items():
         for u, v in edge_pairs:
-            pyzx_graph.add_edge((u, v), edgetype=k)
+            zx_graph.add_edge((u, v), edgetype=k)
 
     # Re-organise rows
     for r, spider_ids in rows.items():
         for spider_id in spider_ids:
-            pyzx_graph.set_row(spider_id, r)
+            zx_graph.set_row(spider_id, r)
     for q, spider_ids in qubits.items():
         for spider_id in spider_ids:
-            pyzx_graph.set_qubit(spider_id, q)
+            zx_graph.set_qubit(spider_id, q)
 
     # Draw if needed
     if draw_graph:
-        zx.draw(pyzx_graph, labels=True)
+        zx.draw(zx_graph, labels=True)
 
     # Adjust spiders in pattern to meet transformation requirements
-    pyzx_graph.add_vertex(ty=2, index=13, qubit=2, row=0)
-    pyzx_graph.remove_edges([(12, 6), (3, 6)])
-    pyzx_graph.add_edges([(12, 13), (6, 13), (13, 3)])
+    zx_graph.add_vertex(ty=2, index=13, qubit=2, row=0)
+    zx_graph.remove_edges([(12, 6), (3, 6)])
+    zx_graph.add_edges([(12, 13), (6, 13), (13, 3)])
 
     # Draw again if needed
     if draw_graph:
-        zx.draw(pyzx_graph, labels=True)
+        zx.draw(zx_graph, labels=True)
 
     # Simplify
-    zx.simplify.bialg_op_simp.apply(pyzx_graph, [5, 6, 1, 2])
+    zx.simplify.bialg_op_simp.apply(zx_graph, [5, 6, 1, 2])
 
     # Draw again if needed
     if draw_graph:
-        zx.draw(pyzx_graph, labels=True)
+        zx.draw(zx_graph, labels=True)
 
-    return pyzx_graph
+    return zx_graph
 
 
 def steane(draw_graph: bool = False, use_bialgebra=True) -> BaseGraph | GraphS:
@@ -362,52 +365,63 @@ def steane(draw_graph: bool = False, use_bialgebra=True) -> BaseGraph | GraphS:
         use_bialgebra: Whether to apply the bialgebra rule to graph or not.
 
     Returns:
-        pyzx_graph: The PyZX graph corresponding to the requested circuit.
+        zx_graph: The PyZX graph corresponding to the requested circuit.
         fig: The Matplotlib figure of the graph.
 
     """
 
     # Foundational circuit
-    pyzx_circuit = zx.Circuit(10)
+    zx_circuit = zx.Circuit(10)
 
     ancilla_qubits = [0, 1, 2]
     qubits = [[3, 4, 5, 6], [3, 4, 7, 8], [3, 5, 7, 9]]
     for i, ancilla_qubit in enumerate(ancilla_qubits):
-        pyzx_circuit.add_gate("HAD", ancilla_qubit)
+        zx_circuit.add_gate("HAD", ancilla_qubit)
         for qubit in qubits[i]:
-            pyzx_circuit.add_gate("CNOT", ancilla_qubit, qubit)
-        pyzx_circuit.add_gate("HAD", ancilla_qubit)
-    pyzx_graph = pyzx_circuit.to_graph()
+            zx_circuit.add_gate("CNOT", ancilla_qubit, qubit)
+        zx_circuit.add_gate("HAD", ancilla_qubit)
+    zx_graph = zx_circuit.to_graph()
 
     # States & effects
-    num_apply_state = pyzx_graph.num_inputs()
-    pyzx_graph.apply_state("0" * num_apply_state)
-    pyzx_graph.apply_effect("000///////")
+    num_apply_state = zx_graph.num_inputs()
+    zx_graph.apply_state("0" * num_apply_state)
+    zx_graph.apply_effect("000///////")
 
     # Reduction
-    zx.full_reduce(pyzx_graph)
-    zx.to_rg(pyzx_graph)
-    zx.phase_free_simp(pyzx_graph)
-
-    # Re-organise rows
-    rows = {0: [43, 44, 45, 47], 4: [11, 13, 15, 25], 8: [10, 20, 30], 12: [46, 48, 49]}
-    qubits = {0: [10, 11, 43, 46], 2: [13, 20, 44, 48], 4: [15, 30, 45, 49], 6: [25, 47]}
-    for r, spider_ids in rows.items():
-        for spider_id in spider_ids:
-            pyzx_graph.set_row(spider_id, r)
-    for q, spider_ids in qubits.items():
-        for spider_id in spider_ids:
-            pyzx_graph.set_qubit(spider_id, q)
+    zx.full_reduce(zx_graph)
+    zx.to_rg(zx_graph)
+    zx.phase_free_simp(zx_graph)
 
     if use_bialgebra:
-        apply_bialgebra(pyzx_graph)
-        zx.simplify.id_simp(pyzx_graph)
+        apply_bialgebra(zx_graph)
+        zx.simplify.id_simp(zx_graph)
+    zx_graph = zx_graph.copy()
 
     # Draw if needed
     if draw_graph:
-        zx.draw(pyzx_graph, labels=True)
+        zx.draw(zx_graph, labels=True)
 
-    return pyzx_graph
+    # Re-organise rows
+    # shift_pos = {
+    # 0: {"q": 0, "r": 0},
+    # 1: {"q": 2, "r": 6},
+    # 3: {"q": 4, "r": None},
+    # 4: {"q": 5, "r": None},
+    # 5: {"q": 0, "r": None},
+    # 9: {"q": 2, "r": None},
+    # 10: {"q": 4, "r": None},
+    # 11: {"q": 6, "r": 0},
+    # 12: {"q": 2, "r": 4},
+    # 13: {"q": 2, "r": 2},
+    # 14: {"q": 5, "r": 2},
+    # }
+    # for k, v in shift_pos.items():
+    # if v["q"] is not None:
+    # zx_graph.set_qubit(k, v["q"])
+    # if v["r"] is not None:
+    # zx_graph.set_row(k, v["r"])
+
+    return zx_graph
 
 
 def steane_obfuscated(
@@ -419,7 +433,7 @@ def steane_obfuscated(
         draw_graph: Whether to pop-up PyZX graph visualisation or not.
 
     Returns:
-        pyzx_graph: The PyZX graph corresponding to the requested circuit.
+        zx_graph: The PyZX graph corresponding to the requested circuit.
         fig: The Matplotlib figure of the graph.
 
     """
@@ -447,7 +461,7 @@ def steane_obfuscated(
     }
 
     # Foundational graph
-    pyzx_graph = zx.Graph()
+    zx_graph = zx.Graph()
 
     # Add spiders
     for k, spider_ids in spiders.items():
@@ -458,19 +472,19 @@ def steane_obfuscated(
         for i, spider_id in enumerate(spider_ids):
             if k == 0:
                 row = 3 if spider_id in [9, 13, 14, 15] else 0
-            pyzx_graph.add_vertex(ty=k, index=spider_id, qubit=i, row=row)
+            zx_graph.add_vertex(ty=k, index=spider_id, qubit=i, row=row)
 
     for k, edge_pairs in edges.items():
         for u, v in edge_pairs:
-            pyzx_graph.add_edge((u, v), edgetype=k)
+            zx_graph.add_edge((u, v), edgetype=k)
 
-    pyzx_graph.set_outputs(spiders[0])
+    zx_graph.set_outputs(spiders[0])
 
     # Draw if needed
     if draw_graph:
-        zx.draw(pyzx_graph, labels=True)
+        zx.draw(zx_graph, labels=True)
 
-    return pyzx_graph
+    return zx_graph
 
 
 def hadamard_line(
@@ -482,26 +496,26 @@ def hadamard_line(
         draw_graph: Whether to pop-up PyZX graph visualisation or not.
 
     Returns:
-        pyzx_graph: The PyZX graph corresponding to the requested circuit.
+        zx_graph: The PyZX graph corresponding to the requested circuit.
         fig: The Matplotlib figure of the graph.
 
     """
 
     # Foundational circuit
-    pyzx_circuit = zx.Circuit(1)
+    zx_circuit = zx.Circuit(1)
 
     # GHZ encoding
-    pyzx_circuit.add_gates("H H H H H H", 0)
-    pyzx_graph = pyzx_circuit.to_graph()
-    pyzx_graph.set_edge_type((6, 7), EdgeType.HADAMARD)
+    zx_circuit.add_gates("H H H H H H", 0)
+    zx_graph = zx_circuit.to_graph()
+    zx_graph.set_edge_type((6, 7), EdgeType.HADAMARD)
     for i in [2, 4, 6]:
-        pyzx_graph.set_type(i, 2)
+        zx_graph.set_type(i, 2)
 
     # Draw if needed
     if draw_graph:
-        zx.draw(pyzx_graph, labels=True)
+        zx.draw(zx_graph, labels=True)
 
-    return pyzx_graph
+    return zx_graph
 
 
 def hadamard_bend(
@@ -513,31 +527,31 @@ def hadamard_bend(
         draw_graph: Whether to pop-up PyZX graph visualisation or not.
 
     Returns:
-        pyzx_graph: The PyZX graph corresponding to the requested circuit.
+        zx_graph: The PyZX graph corresponding to the requested circuit.
         fig: The Matplotlib figure of the graph.
 
     """
 
     # Foundational circuit
-    pyzx_circuit = zx.Circuit(2)
+    zx_circuit = zx.Circuit(2)
 
     # Encoding
-    pyzx_circuit.add_gates("H H", 0)
-    pyzx_circuit.add_gate("CNOT", 0, 1)
-    pyzx_circuit.add_gates("H H", 0)
-    pyzx_circuit.add_gates("H H", 1)
-    pyzx_graph = pyzx_circuit.to_graph()
-    pyzx_graph.remove_vertex(1)
+    zx_circuit.add_gates("H H", 0)
+    zx_circuit.add_gate("CNOT", 0, 1)
+    zx_circuit.add_gates("H H", 0)
+    zx_circuit.add_gates("H H", 1)
+    zx_graph = zx_circuit.to_graph()
+    zx_graph.remove_vertex(1)
     for i in [3, 6, 9]:
-        pyzx_graph.set_type(i, 2)
+        zx_graph.set_type(i, 2)
     for u, v in [(3, 5), (5, 4), (7, 10), (9, 11)]:
-        pyzx_graph.set_edge_type((u, v), EdgeType.HADAMARD)
+        zx_graph.set_edge_type((u, v), EdgeType.HADAMARD)
 
     # Draw if needed
     if draw_graph:
-        zx.draw(pyzx_graph, labels=True)
+        zx.draw(zx_graph, labels=True)
 
-    return pyzx_graph
+    return zx_graph
 
 
 def hadamard_mess(
@@ -549,42 +563,42 @@ def hadamard_mess(
         draw_graph: Whether to pop-up PyZX graph visualisation or not.
 
     Returns:
-        pyzx_graph: The PyZX graph corresponding to the requested circuit.
+        zx_graph: The PyZX graph corresponding to the requested circuit.
         fig: The Matplotlib figure of the graph.
 
     """
 
     # Foundational circuit
-    pyzx_circuit = zx.Circuit(10)
+    zx_circuit = zx.Circuit(10)
 
     ancilla_qubits = [0, 1, 2]
     qubits = [[3, 4, 5, 6], [3, 4, 7, 8], [3, 5, 7, 9]]
     for i, ancilla_qubit in enumerate(ancilla_qubits):
-        pyzx_circuit.add_gate("HAD", ancilla_qubit)
+        zx_circuit.add_gate("HAD", ancilla_qubit)
         for qubit in qubits[i]:
-            pyzx_circuit.add_gate("CNOT", ancilla_qubit, qubit)
-        pyzx_circuit.add_gate("HAD", ancilla_qubit)
-    pyzx_graph = pyzx_circuit.to_graph()
+            zx_circuit.add_gate("CNOT", ancilla_qubit, qubit)
+        zx_circuit.add_gate("HAD", ancilla_qubit)
+    zx_graph = zx_circuit.to_graph()
 
     # States & effects
-    num_apply_state = pyzx_graph.num_inputs()
-    pyzx_graph.apply_state("0" * num_apply_state)
-    pyzx_graph.apply_effect("000///////")
+    num_apply_state = zx_graph.num_inputs()
+    zx_graph.apply_state("0" * num_apply_state)
+    zx_graph.apply_effect("000///////")
 
     # Reduction
-    zx.full_reduce(pyzx_graph)
-    zx.to_rg(pyzx_graph)
-    zx.phase_free_simp(pyzx_graph)
+    zx.full_reduce(zx_graph)
+    zx.to_rg(zx_graph)
+    zx.phase_free_simp(zx_graph)
 
     # Exchange some edges for Hadamards
     for u, v in [(11, 20), (20, 25), (15, 30)]:
-        pyzx_graph.set_edge_type((u, v), EdgeType.HADAMARD)
+        zx_graph.set_edge_type((u, v), EdgeType.HADAMARD)
 
     # Draw if needed
     if draw_graph:
-        zx.draw(pyzx_graph, labels=True)
+        zx.draw(zx_graph, labels=True)
 
-    return pyzx_graph
+    return zx_graph
 
 
 def ghz(
@@ -596,35 +610,35 @@ def ghz(
         draw_graph: Whether to pop-up PyZX graph visualisation or not.
 
     Returns:
-        pyzx_graph: The PyZX graph corresponding to the requested circuit.
+        zx_graph: The PyZX graph corresponding to the requested circuit.
         fig: The Matplotlib figure of the graph.
 
     """
 
     # Foundational circuit
     n_qubits = 16
-    pyzx_circuit = zx.Circuit(n_qubits)
+    zx_circuit = zx.Circuit(n_qubits)
 
     # GHZ encoding
-    pyzx_circuit.add_gate("HAD", 0)
+    zx_circuit.add_gate("HAD", 0)
     for i in range(n_qubits - 1):
-        pyzx_circuit.add_gate("CNOT", i, i + 1)
-    pyzx_graph = pyzx_circuit.to_graph()
+        zx_circuit.add_gate("CNOT", i, i + 1)
+    zx_graph = zx_circuit.to_graph()
 
     # States & effects
-    num_apply_state = pyzx_graph.num_inputs()
-    pyzx_graph.apply_state("0" * num_apply_state)
+    num_apply_state = zx_graph.num_inputs()
+    zx_graph.apply_state("0" * num_apply_state)
 
     # Reduction
-    zx.full_reduce(pyzx_graph)
-    zx.to_rg(pyzx_graph)
-    zx.phase_free_simp(pyzx_graph)
+    zx.full_reduce(zx_graph)
+    zx.to_rg(zx_graph)
+    zx.phase_free_simp(zx_graph)
 
     # Draw if needed
     if draw_graph:
-        zx.draw(pyzx_graph, labels=True)
+        zx.draw(zx_graph, labels=True)
 
-    return pyzx_graph
+    return zx_graph
 
 
 def random_graph(
@@ -650,7 +664,7 @@ def random_graph(
             NB! By extension, it only makes sense to give the specific kwargs where user wants to deviate from defaults.
 
     Returns:
-        pyzx_graph: The PyZX graph corresponding to the requested circuit.
+        zx_graph: The PyZX graph corresponding to the requested circuit.
         fig: The Matplotlib figure of the graph.
 
     """
@@ -672,12 +686,12 @@ def random_graph(
 
         # Generate a graph
         if graph_type == "cnot_had_phase":
-            pyzx_circuit = zx.generate.CNOT_HAD_PHASE_circuit(
+            zx_circuit = zx.generate.CNOT_HAD_PHASE_circuit(
                 qubits=qubit_n, depth=depth, clifford=False, p_t=p_t
             )
-            pyzx_graph = pyzx_circuit.to_graph()
+            zx_graph = zx_circuit.to_graph()
         elif graph_type == "cnot":
-            pyzx_graph = zx.generate.cnots(qubits=qubit_n, depth=depth)
+            zx_graph = zx.generate.cnots(qubits=qubit_n, depth=depth)
         else:
             raise ValueError(
                 'ERROR generating random graph. Invalid graph type. Valid graph types are: "cnot", "cnot_had_phase".'
@@ -687,12 +701,12 @@ def random_graph(
         queue = []
         visited = {}
 
-        ids_original_spiders = list(pyzx_graph.vertices())
+        ids_original_spiders = list(zx_graph.vertices())
         queue.append(ids_original_spiders[0])
         visited[ids_original_spiders[0]] = True
         while queue:
             nxt = queue.pop(0)
-            all_neighbours = list(pyzx_graph.neighbors(nxt))
+            all_neighbours = list(zx_graph.neighbors(nxt))
             for neigh in all_neighbours:
                 if neigh not in visited:
                     queue.append(neigh)
@@ -702,15 +716,15 @@ def random_graph(
         if ids_original_spiders == sorted(list(visited.keys())):
             # Gadgetise if phases involved
             if graph_type == "cnot_had_phase":
-                zx.simplify.gadgetize(pyzx_graph, graphlike=False)
-                zx.id_simp(pyzx_graph)
+                zx.simplify.gadgetize(zx_graph, graphlike=False)
+                zx.id_simp(zx_graph)
 
             # Return if all IDs are present
             if draw_graph:
-                zx.draw(pyzx_graph, labels=True)
+                zx.draw(zx_graph, labels=True)
 
             # Return graph and figure
-            return pyzx_graph
+            return zx_graph
 
     return None, None
 
@@ -722,25 +736,25 @@ def yi(draw_graph: bool = False) -> BaseGraph | GraphS:
         draw_graph: Whether to pop-up PyZX graph visualisation or not.
 
     Returns:
-        pyzx_graph: The PyZX graph corresponding to the requested circuit.
+        zx_graph: The PyZX graph corresponding to the requested circuit.
         fig: The Matplotlib figure of the graph.
 
     """
     # Foundational circuit
-    pyzx_circuit = zx.Circuit(1)
+    zx_circuit = zx.Circuit(1)
 
     # GHZ encoding
-    pyzx_circuit.add_gates("S NOT", 0)
-    pyzx_graph = pyzx_circuit.to_graph()
-    pyzx_graph.remove_vertices([0, 3])
-    pyzx_graph.set_inputs(tuple([1]))
-    pyzx_graph.set_outputs(tuple([2]))
+    zx_circuit.add_gates("S NOT", 0)
+    zx_graph = zx_circuit.to_graph()
+    zx_graph.remove_vertices([0, 3])
+    zx_graph.set_inputs(tuple([1]))
+    zx_graph.set_outputs(tuple([2]))
 
     # Draw if needed
     if draw_graph:
-        zx.draw(pyzx_graph, labels=True)
+        zx.draw(zx_graph, labels=True)
 
-    return pyzx_graph
+    return zx_graph
 
 
 def s(
@@ -752,23 +766,23 @@ def s(
         draw_graph: Whether to pop-up PyZX graph visualisation or not.
 
     Returns:
-        pyzx_graph: The PyZX graph corresponding to the requested circuit.
+        zx_graph: The PyZX graph corresponding to the requested circuit.
         fig: The Matplotlib figure of the graph.
 
     """
     # Foundational circuit
-    pyzx_circuit = zx.Circuit(1)
+    zx_circuit = zx.Circuit(1)
 
     # GHZ encoding
-    pyzx_circuit.add_gates("S", 0)
-    pyzx_graph = pyzx_circuit.to_graph()
-    rm_unnecessary_phases(pyzx_graph)
+    zx_circuit.add_gates("S", 0)
+    zx_graph = zx_circuit.to_graph()
+    rm_unnecessary_phases(zx_graph)
 
     # Draw if needed
     if draw_graph:
-        zx.draw(pyzx_graph, labels=True)
+        zx.draw(zx_graph, labels=True)
 
-    return pyzx_graph
+    return zx_graph
 
 
 def msc(draw_graph: bool = False) -> BaseGraph | GraphS:
@@ -778,26 +792,26 @@ def msc(draw_graph: bool = False) -> BaseGraph | GraphS:
         draw_graph: Whether to pop-up PyZX graph visualisation or not.
 
     Returns:
-        pyzx_graph: The PyZX graph corresponding to the requested circuit.
+        zx_graph: The PyZX graph corresponding to the requested circuit.
         fig: The Matplotlib figure of the graph.
 
     """
     # Foundational circuit
-    pyzx_circuit = zx.Circuit(1)
+    zx_circuit = zx.Circuit(1)
 
     # GHZ encoding
-    pyzx_circuit.add_gates("T NOT", 0)
-    pyzx_graph = pyzx_circuit.to_graph()
-    rm_unnecessary_phases(pyzx_graph)
-    pyzx_graph.remove_vertices([0, 3])
-    pyzx_graph.set_inputs(tuple([1]))
-    pyzx_graph.set_outputs(tuple([2]))
+    zx_circuit.add_gates("T NOT", 0)
+    zx_graph = zx_circuit.to_graph()
+    rm_unnecessary_phases(zx_graph)
+    zx_graph.remove_vertices([0, 3])
+    zx_graph.set_inputs(tuple([1]))
+    zx_graph.set_outputs(tuple([2]))
 
     # Draw if needed
     if draw_graph:
-        zx.draw(pyzx_graph, labels=True)
+        zx.draw(zx_graph, labels=True)
 
-    return pyzx_graph
+    return zx_graph
 
 
 def t(
@@ -809,30 +823,30 @@ def t(
         draw_graph: Whether to pop-up PyZX graph visualisation or not.
 
     Returns:
-        pyzx_graph: The PyZX graph corresponding to the requested circuit.
+        zx_graph: The PyZX graph corresponding to the requested circuit.
         fig: The Matplotlib figure of the graph.
 
     """
     # Foundational circuit
-    pyzx_circuit = zx.Circuit(1)
+    zx_circuit = zx.Circuit(1)
 
     # GHZ encoding
-    pyzx_circuit.add_gates("T", 0)
-    pyzx_graph = pyzx_circuit.to_graph()
+    zx_circuit.add_gates("T", 0)
+    zx_graph = zx_circuit.to_graph()
 
     # Gadgetise
-    zx.simplify.gadgetize(pyzx_graph, graphlike=False)
-    zx.id_simp(pyzx_graph)
-    rm_unnecessary_phases(pyzx_graph)
+    zx.simplify.gadgetize(zx_graph, graphlike=False)
+    zx.id_simp(zx_graph)
+    rm_unnecessary_phases(zx_graph)
 
     # Draw if needed
     if draw_graph:
-        zx.draw(pyzx_graph, labels=True)
+        zx.draw(zx_graph, labels=True)
 
-    return pyzx_graph
+    return zx_graph
 
 
-def ht(draw_graph: bool = False, num_t: int = 5) -> BaseGraph | GraphS:
+def ht(draw_graph: bool = False, num_t: int = 3) -> BaseGraph | GraphS:
     """Return an PyZX graph of a single Y-cube followed by a colour spider.
 
     Args:
@@ -840,33 +854,33 @@ def ht(draw_graph: bool = False, num_t: int = 5) -> BaseGraph | GraphS:
         num_t (optional): The number of T-gates in circuit.
 
     Returns:
-        pyzx_graph: The PyZX graph corresponding to the requested circuit.
+        zx_graph: The PyZX graph corresponding to the requested circuit.
         fig: The Matplotlib figure of the graph.
 
     """
     # Foundational circuit
-    pyzx_circuit = zx.Circuit(1)
+    zx_circuit = zx.Circuit(1)
 
     # Add as many T-gates as desired
     for i in range(num_t):
-        pyzx_circuit.add_gates("T", 0)
+        zx_circuit.add_gates("T", 0)
 
     # Convert to graph
-    pyzx_graph = pyzx_circuit.to_graph()
+    zx_graph = zx_circuit.to_graph()
 
     # Exchange all edges for Hadamards
-    [pyzx_graph.set_edge_type(e, 2) for e in pyzx_graph.edges()]
+    [zx_graph.set_edge_type(e, 2) for e in zx_graph.edges()]
 
     # Gadgetise
-    zx.simplify.gadgetize(pyzx_graph, graphlike=False)
-    zx.id_simp(pyzx_graph)
-    # rm_unnecessary_phases(pyzx_graph)
+    zx.simplify.gadgetize(zx_graph, graphlike=False)
+    zx.id_simp(zx_graph)
+    # rm_unnecessary_phases(zx_graph)
 
     # Draw if needed
     if draw_graph:
-        zx.draw(pyzx_graph, labels=True)
+        zx.draw(zx_graph, labels=True)
 
-    return pyzx_graph
+    return zx_graph
 
 
 def disconnected_graph(draw_graph: bool = False) -> BaseGraph | GraphS:
@@ -876,7 +890,7 @@ def disconnected_graph(draw_graph: bool = False) -> BaseGraph | GraphS:
         draw_graph: Whether to pop-up PyZX graph visualisation or not.
 
     Returns:
-        pyzx_graph: The requested PyZX graph.
+        zx_graph: The requested PyZX graph.
 
     """
 
@@ -903,7 +917,7 @@ def disconnected_graph(draw_graph: bool = False) -> BaseGraph | GraphS:
     }
 
     # Foundational graph
-    pyzx_graph = zx.Graph()
+    zx_graph = zx.Graph()
 
     # Add spiders
     for k, spider_ids in spiders.items():
@@ -926,19 +940,19 @@ def disconnected_graph(draw_graph: bool = False) -> BaseGraph | GraphS:
                 if spider_id in [12, 16]
                 else spider_id
             )
-            pyzx_graph.add_vertex(ty=k, index=spider_id, qubit=qubit, row=row)
+            zx_graph.add_vertex(ty=k, index=spider_id, qubit=qubit, row=row)
 
     for k, edge_pairs in edges.items():
         for u, v in edge_pairs:
-            pyzx_graph.add_edge((u, v), edgetype=k)
+            zx_graph.add_edge((u, v), edgetype=k)
 
-    pyzx_graph.set_outputs(spiders[0])
+    zx_graph.set_outputs(spiders[0])
 
     # Draw if needed
     if draw_graph:
-        zx.draw(pyzx_graph, labels=True)
+        zx.draw(zx_graph, labels=True)
 
-    return pyzx_graph
+    return zx_graph
 
 
 ##############
@@ -963,6 +977,3 @@ __all__ = [  # noqa: RUF022  (do not sort: circuits organised in increasing orde
     "split_loops",
     "disconnected_graph",
 ]
-
-if __name__ == "__main__":
-    pyzx_graph, _ = ht(draw_graph=True)

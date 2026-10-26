@@ -31,8 +31,10 @@ def kind_to_zx_type(kind: str) -> str:
 
     if kind == "OOO":
         zx_type = "O"
-    elif kind[0] in ["Y", "T"]:
-        zx_type = kind[0]
+    elif "Y" in kind:
+        zx_type = "Y"
+    elif "T" in kind:
+        zx_type = "T"
     elif "*" in kind:
         zx_type = "XZ"
     elif "O" in kind:

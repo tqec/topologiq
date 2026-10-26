@@ -54,10 +54,10 @@ dependencies = [
 
 
 [project.urls]
-Website = "https://github.com/jbolns/topologiq"
-Documentation = "https://github.com/jbolns/topologiq"
-Repository = "https://github.com/jbolns/topologiq"
-Issues = "https://github.com/jbolns/topologiq/issues"
+Website = "https://github.com/tqec/topologiq"
+Documentation = "https://github.com/tqec/topologiq"
+Repository = "https://github.com/tqec/topologiq"
+Issues = "https://github.com/tqec/topologiq/issues"
 
 
 [dependency-groups]

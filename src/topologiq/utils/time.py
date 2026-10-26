@@ -5,15 +5,13 @@ Usage:
 
 """
 
-from datetime import datetime
+import time
 
 
 ######################################
 # TIMESTAMP & DURATION JOINT MANAGER #
 ######################################
-def datetime_manager(
-    t_1: datetime | None = None, t_2: datetime | None = None
-) -> tuple[datetime, float]:
+def datetime_manager(t_1: float | None = None, t_2: float | None = None) -> tuple[float, float]:
     """Start a timer or calculate times and durations.
 
     Args:
@@ -25,8 +23,8 @@ def datetime_manager(
         duration: The duration between an incoming start and end times, or a calculated duration if no end time is provided.
 
     """
-    t_1 = datetime.now() if not t_1 else t_1
-    t_2 = datetime.now() if not t_2 else t_2
-    duration = (t_2 - t_1).total_seconds()
+    t_1 = time.perf_counter() if not t_1 else t_1
+    t_2 = time.perf_counter() if not t_2 else t_2
+    duration = t_2 - t_1
 
-    return t_1, duration
+    return t_1, round(duration, 2)

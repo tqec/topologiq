@@ -7,16 +7,21 @@ QASM as well as managing and producing PyZX graphs from them.
 
 from __future__ import annotations
 
+import logging
 from fractions import Fraction
 from pathlib import Path
-from typing import Any
 
-import networkx as nx
 import pyzx as zx
 from pyzx.circuit import Circuit
 from pyzx.pauliweb import compute_pauli_webs
 
-from topologiq.utils.zx import ZXColors, ZXEdgeTypes, ZXTypes
+from topologiq.utils.time import datetime_manager
+from topologiq.utils.zx import ZXEdgeTypes, ZXTypes
+
+##########
+# LOGGER #
+##########
+logger = logging.getLogger(__name__)
 
 
 ######################
@@ -25,11 +30,10 @@ from topologiq.utils.zx import ZXColors, ZXEdgeTypes, ZXTypes
 class ZXGraphManager:
     """Registry class to keep AugmentedZXGraph(s) organised."""
 
-    def __init__(self, primary_key: str = "primary", debug: int = 0):
+    def __init__(self, primary_key: str = "primary"):
         """Initialise class with incoming or default primary key and empty collection."""
         self._collection: dict[str, AugmentedZXGraph] = {}
         self.primary_key = primary_key
-        self.debug = debug
 
     def get_graph(
         self,
@@ -59,7 +63,6 @@ class ZXGraphManager:
             aug_zx_graph: The AugmentedZXGraph to preserve.
             use_primary: Flag to set key to primary key.
             graph_key: String to use as collection key.
-            debug: Debug mode to use.
 
         """
         if not graph_key:
@@ -78,11 +81,10 @@ class ZXGraphManager:
             zx_graph: The PyZX graph.
             use_primary: Flag to set key to primary key.
             graph_key: Open key string to save intermediate/modified ZX graphs.
-            debug: Debug mode to use.
 
         """
         key = self.primary_key if use_primary else graph_key
-        self.add_graph(AugmentedZXGraph(zx_graph, debug=self.debug), graph_key=key)
+        self.add_graph(AugmentedZXGraph(zx_graph), graph_key=key)
         return self._collection[key]
 
     def add_graph_from_qasm(
@@ -99,7 +101,6 @@ class ZXGraphManager:
             path_to_qasm_file: A path to a QASM file.
             use_primary: Flag to set key to primary key.
             graph_key: Open key string to save intermediate/modified ZX graphs.
-            debug: Debug mode to use.
 
         """
         key = self.primary_key if use_primary else graph_key
@@ -122,35 +123,39 @@ class ZXGraphManager:
 class AugmentedZXGraph:
     """Topologiq's dual-graph PyZX Graph implementation."""
 
-    def __init__(
-        self,
-        zx_graph: zx.Graph,
-        debug: int = 0,
-    ):
+    def __init__(self, zx_graph: zx.Graph):
         """Initialise class with incoming ZX graph or empty one.
 
         Args:
             zx_graph: The PyZX graph to use as basis for initialisation.
-            debug: Debug mode to use.
 
         """
+        # Start timer
+        self.t_1, self.duration = datetime_manager()
 
-        print("\n=> Ingesting PyZX graph.")
-        self.debug = debug
+        # Update user
+        logger.info("INGESTING PyZX GRAPH.")
 
         # Store the primary graph
-        if self.debug > 0:
-            print("* Consuming raw input graph.")
         self.zx_graph = zx_graph if zx_graph else zx.Graph()
+        logger.info("├── Primary: %s.", self.zx_graph)
 
         # Store a reduced version of the graph
-        if self.debug > 0:
-            print("* Storing a reduced version of graph.")
         self.zx_graph_reduced = self.zx_graph.copy()
         zx.full_reduce(self.zx_graph_reduced)
+        logger.info("├── Reduced: %s.", self.zx_graph)
 
         # Get Pauli webs and order for full and reduced graphs
-        self.add_pauli_packs()
+        self.get_pauli_webs()
+
+        # Extract key metrics of primary graph into class attributes
+        self.init_trackers()
+
+        # End timer
+        _, self.duration = datetime_manager(t_1=self.t_1)
+
+        # Update user
+        logger.info("└─ %ss.\n", self.duration)
 
     @classmethod
     def from_qasm(
@@ -190,27 +195,47 @@ class AugmentedZXGraph:
 
         return cls(zx_graph)
 
-    def add_pauli_packs(self):
+    def get_pauli_webs(self):
         """Calculate and store Pauli webs as attributes."""
-        if self.debug > 0:
-            print("* Calculating Pauli webs using PyZX.")
+        logger.info("├── Calculating Pauli webs using PyZX.")
         try:
-            self.pauli_pack = compute_pauli_webs(self.zx_graph)
+            self.order, self.zwebs, self.xwebs = compute_pauli_webs(self.zx_graph)
+            logger.info("│   └── Z-webs (length): %s.", len(self.zwebs))
+            logger.info("│   └── X-webs (length): %s.", len(self.xwebs))
         except Exception as _:
-            print(
-                " - WARNING. PyZX Pauli webs unavailable for full graph, which can hinder lattice surgery."
+            logger.warning("│   └── Pauli webs unavailable for %s", self.zx_graph)
+
+    def init_trackers(self):
+        """Initialise trackers for key metrics of the primary graph."""
+
+        # Sets (containing only IDs)
+        self.ids: set[int] = self.zx_graph.vertex_set()
+        self.inputs: set[int] = self.zx_graph.inputs()
+        self.outputs: set[int] = self.zx_graph.outputs()
+
+        # Spider (node) dictionaries (containing entries with `ID: characteristic`)
+        self.qubits: dict[int, int] = self.zx_graph.qubits()
+        self.rows: dict[int, int] = self.zx_graph.rows()
+        self.phases: dict[int, int | Fraction] = self.zx_graph.phases()
+
+        self.degrees: dict[int, int] = {}
+        self.types: dict[int, str] = {}
+        for v in self.ids:
+            self.degrees[v] = len(self.zx_graph.neighbors(v))
+            self.types[v] = (
+                "O" if self.zx_graph.type(v) == 0 else ZXTypes(self.zx_graph.type(v)).name
             )
-        try:
-            self.pauli_pack_reduced = compute_pauli_webs(self.zx_graph_reduced)
-        except Exception as _:
-            print(
-                " - WARNING. PyZX Pauli webs unavailable for reduced graph, which can hinder lattice surgery."
-            )
+
+        # Edge dictionaries (containing entries with `(u,v): characteristic`)
+        self.e_types: dict[tuple[int, int], str] = {
+            edge_id: ZXEdgeTypes(self.zx_graph.edge_type(edge_id)).name
+            for edge_id in self.zx_graph.edges()
+        }
 
     def check_equality(self, zx_graph: zx.Graph) -> bool:
-        """Check if two PyZX graphs are equivalent."""
+        """Check equivalence against an externally-given PyZX graph."""
 
-        print("=> Verifying input/output equality.")
+        logger.info("I/O VERIFICATION.")
 
         # Use reduced version of AugZXGraph
         zx_graph_in = self.zx_graph_reduced.copy()
@@ -219,7 +244,7 @@ class AugmentedZXGraph:
             zx_graph_out = zx_graph.copy()
             zx.full_reduce(self.zx_graph_reduced)
         except Exception as _:
-            print("Equality verification not possible. Cannot reduce output ZX graph.")
+            logger.warning("├── Equality verification ERROR: graph reduction failed.")
 
         if zx_graph_out:
             try:
@@ -240,81 +265,14 @@ class AugmentedZXGraph:
                 g1 = zx_graph_in.to_tensor(preserve_scalar=False)
                 g2 = zx_graph_out.to_tensor(preserve_scalar=False)
 
-                # Compare tensors
-                verification = zx.compare_tensors(g1, g2)
-                print(f"  - Result: {'EQUIVALENT' if verification else 'NOT equivalent'}.")
-                return verification
+                # Return tensor comparison
+                return zx.compare_tensors(g1, g2)
+
             except Exception as e:
-                print(f"  - Compare tensors failed during verification: {e}")
+                logger.warning("├── Equality verification ERROR: compare tensors failed: %s", e)
 
-        print("  - Verification inconclusive. Verification method returns `False` by default.")
+        logger.info("├── Verification inconclusive. Method returns `False` by default.")
         return False
-
-    def get_native_visualisation(self, use_reduced: bool = False) -> Any:
-        """Convert PyZX graph into a positioned NX graph that allows 3D visualisation."""
-        fig_data = zx.draw_matplotlib(
-            self.zx_graph_reduced if use_reduced else self.zx_graph, labels=True
-        )
-        return fig_data
-
-    def get_visual_data(self, use_reduced: bool = False) -> nx.Graph:
-        """Convert PyZX graph into a positioned NX graph that allows 3D visualisation."""
-
-        # Work on copy ZX graph
-        zx_graph = self.zx_graph_reduced.copy() if use_reduced else self.zx_graph.copy()
-
-        # Create base NX graph
-        zx_graph_as_nx = nx.Graph()
-
-        # Loop vertices -> nodes
-        for v_id in zx_graph.vertices():
-            # Core info
-            t = zx_graph.type(v_id)
-            phase = zx_graph.phase(v_id)
-            phase_float = float(phase) if isinstance(phase, (Fraction, int, float)) else 0.0
-            qubit = zx_graph.qubit(v_id)
-            row = zx_graph.row(v_id)
-
-            # Derivative info
-            t_name = ZXTypes(t).name
-            color = ZXColors.lookup(t_name)
-
-            # Create rich/verbose NX node
-            zx_graph_as_nx.add_node(
-                v_id,
-                type=t_name,
-                qubit=qubit,
-                row=row,
-                color=color,
-                phase=phase,
-                phase_float=phase_float,
-            )
-
-        # Loop ZX edges -> NX edges
-        for e_id in zx_graph.edges():
-            # Core info
-            src_id, tgt_id = zx_graph.edge_st(e_id)
-            t = zx_graph.edge_type(e_id)
-
-            # Derivative info
-            t_name = ZXEdgeTypes(t).name
-            color = ZXColors.lookup(t_name)
-
-            # Create rich/verbose NX edge
-            zx_graph_as_nx.add_edge(
-                src_id, tgt_id, etype=t_name, color=color, hdm=True if t == 2 else False
-            )
-
-        # Define positions using NX layouts
-        if zx_graph_as_nx.number_of_nodes() > 1:
-            pos_dict = nx.spectral_layout(zx_graph_as_nx, dim=3)
-            for v_id, coords in pos_dict.items():
-                zx_graph_as_nx.nodes[v_id]["pos"] = tuple((coords * 10).tolist())
-        elif zx_graph_as_nx.number_of_nodes() == 1:
-            v_id = list(zx_graph_as_nx.nodes)[0]
-            zx_graph_as_nx.nodes[v_id]["pos"] = (0, 0, 0)
-
-        return zx_graph_as_nx
 
     @staticmethod
     def _rm_superfluous(zx_graph: zx.Graph) -> zx.Graph:
@@ -323,8 +281,8 @@ class AugmentedZXGraph:
         Args:
             zx_graph: A PyZX graph with superflous spiders
                 - examples of such spiders:
-                    * lonely initialisation resets (from loading QASM files with init resets)
-                    * measurement ancillas
+                  └──lonely initialisation resets (from loading QASM files with init resets)
+                  └──measurement ancillas
 
         Returns:
             zx_graph: The updated ZX graph.

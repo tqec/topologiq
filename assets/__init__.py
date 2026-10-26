@@ -1,1 +1,0 @@
-"""Repository-wide assets folder."""

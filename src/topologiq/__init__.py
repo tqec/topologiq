@@ -1,1 +1,6 @@
-"""Root level operations including hyperparams, a runner that picks up commands from the terminal, and a debug script."""
+"""Topologiq: Algorithmic Lattice Surgery."""
+
+import logging
+
+# Prevent logging "No handlers could be found" warnings
+logging.getLogger(__name__).addHandler(logging.NullHandler())

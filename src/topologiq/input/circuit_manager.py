@@ -12,6 +12,7 @@ AI disclaimer:
 
 """
 
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,11 @@ import qbraid
 from qbraid.programs import QPROGRAM
 from qbraid.visualization import circuit_drawer
 from qiskit import qpy
+
+##########
+# LOGGER #
+##########
+logger = logging.getLogger(__name__)
 
 
 ###########################
@@ -127,9 +133,7 @@ class AugmentedQBCircuit:
             vis = circuit_drawer(self._qasm, output=output, fold=-1)
             return vis
         except Exception as e:
-            print(f"Drawing failed for {output}: {e}")
-            print("\n--- Raw QASM Output ---")
-            print(self._qasm)
+            logging.warning("Unable to draw circuit: %s", e)
 
     def get_native_type(self) -> str:
         """Return the original framework type name."""
