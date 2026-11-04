@@ -15,9 +15,55 @@ from topologiq.core.blocks import ZXBlockRegistry
 from topologiq.input.zx_manager import AugmentedZXGraph
 
 
-##########################
-# MAX DEGREE ENFORCEMENT #
-##########################
+#############################
+# MAX EDGE ENFORCER MANAGER #
+#############################
+def max_edge_enforce(
+    base_graph: nx.Graph,
+    block_registry: ZXBlockRegistry,
+    aug_zx: AugmentedZXGraph,
+    types: dict[int, str],
+) -> dict[int, list[int]]:
+    """Ensure nodes in graph have max 4 neighbours (randomised breakup strategy).
+
+    Args:
+        base_graph: A NX version of the input ZX graph.
+        block_registry: The block registry being used in upstream.
+        aug_zx: The `AugmentedZXGraph` holding the primary input ZX graph.
+        types: The types of all spiders in `base_graph`.
+
+    """
+    # Initialise twin tracker
+    new_twin_ids = {}
+
+    # ID S-gates w. degree > 3 or spiders w. degree > 4 or
+    s_gates_more_than_three = [
+        k for k, v in aug_zx.phases.items() if (v == Fraction(1, 2) and aug_zx.degrees[k] > 3)
+    ]
+    spiders_more_than_four = [k for k, v in aug_zx.degrees.items() if v > 4]
+
+    # If either happens
+    if s_gates_more_than_three or spiders_more_than_four:
+        # Special method for single spider graphs
+        non_boundary_spiders = [k for k, v in types.items() if v != "O"]
+        if len(non_boundary_spiders) == 1:
+            new_twin_ids = max_four_edges_single_spider_graph(base_graph, block_registry, aug_zx)
+
+        # Generic method for all other graphs
+        else:
+            new_twin_ids = max_four_edges_random(
+                base_graph,
+                block_registry,
+                aug_zx,
+                s_gates_more_than_three=s_gates_more_than_three,
+            )
+
+    return new_twin_ids
+
+
+######################
+# MAX EDGE RE-WRITES #
+######################
 def max_four_edges_random(
     base_graph: nx.Graph,
     block_registry: ZXBlockRegistry,

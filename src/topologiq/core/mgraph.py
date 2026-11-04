@@ -234,6 +234,38 @@ class MetaGraph:
             (u, v) for u, v, ty in self.graph.edges(data="e_type") if ty == "SIMPLE"
         }
 
+    def update_primary_subgraph(
+        self,
+        u: int | None,
+        v: int | None,
+        zx_to_mgraph_ids: dict[int, list[int]],
+        include_hadamards: bool = False,
+    ):
+        """Reduce search space to an applicable MGRAPH subgraph."""
+        # Remove taken IDs from IDs to subgraph from
+        subgraph_ids = self.graph.nodes - self.taken_ids
+
+        # Remove source and target if applicable
+        if u is not None:
+            [subgraph_ids.add(i) for i in zx_to_mgraph_ids[u]]
+        if v is not None:
+            [subgraph_ids.add(i) for i in zx_to_mgraph_ids[v]]
+
+        # Get a subgraph without the removed IDs
+        first_subgraph = self.graph.subgraph(subgraph_ids)
+
+        # Return in full if edge is Hadamard
+        if include_hadamards:
+            self.subgraph = first_subgraph
+        # Reduce further if edge is not Hadamard
+        else:
+            unfrozen_first_subgraph = nx.Graph(first_subgraph)
+            self.subgraph = unfrozen_first_subgraph.edge_subgraph(self.simple_edges)
+
+    def update_infinity_subgraph(self):
+        """Update the subgraph used to search for infinity paths."""
+        self.infinity_subgraph = nx.Graph(self.graph.edge_subgraph([e for e in self.simple_edges]))
+
     def connect_to_adjacent(
         self, u: int, u_block: ZXBlock, u_coords: StandardCoord, only_up: bool = False
     ):
@@ -319,6 +351,7 @@ class MetaGraph:
         self,
         coords: StandardCoord,
         skip_ids: set[int] = set(),
+        rm_below: int = 0,
     ):
         """Remove all nodes at a given coordinate.
 
@@ -326,6 +359,7 @@ class MetaGraph:
             coords: The coordinates for insertion.
             skip_ids (optional): IDs to exempt from removal.
             completed_edges (optional): Edge pairs that have been completed.
+            rm_below (optional): Number of time steps below coords to clear of blocks.
 
         """
         for i in self.nodes_by_coords[coords] - skip_ids:
@@ -335,6 +369,12 @@ class MetaGraph:
                 self.infinity_ids_top.discard(i)
             if i in self.infinity_ids_bottom:
                 self.infinity_ids_bottom.discard(i)
+
+        if rm_below > 0:
+            x, y, z = coords
+            for i in range(1, rm_below):
+                if (x, y, z - i) in self.nodes_by_coords:
+                    self.remove_by_coords((x, y, z - i))
 
     def add_by_coords(
         self,
@@ -445,7 +485,14 @@ class MetaGraph:
         """Get the coordinates of an arbitrary number of arbitrary node IDs."""
         return {k: self.graph.nodes[k]["coords"] for k in ids}
 
-    def update_node(self, i: int, taken: bool | None = None, zx_id: int | None = None):
+    def update_node(
+        self,
+        i: int,
+        taken: bool | None = None,
+        zx_id: int | None = None,
+        rm_others_at_coords: bool = False,
+        rm_below: int = 0,
+    ):
         """Update the completion attributes of an arbitrary node."""
         # Adjust taken status
         if taken is not None:
@@ -454,6 +501,13 @@ class MetaGraph:
         # Sync ID with `zx_in`
         if zx_id is not None:
             self.graph.nodes[i]["zx_id"] = zx_id
+
+        if rm_others_at_coords is True:
+            self.remove_by_coords(
+                self.graph.nodes[i]["coords"],
+                skip_ids=set([i]),
+                rm_below=rm_below,
+            )
 
     def add_to_taken(self, i: int):
         """Add coordinates to taken."""
@@ -527,40 +581,6 @@ class MetaGraph:
             if self.graph.nodes[i]["zx_block"].zx_type == v_type:
                 if p.index(i) > p.index(u_twins[-1]):
                     v_twins.append(i)
-
-        return u_twins, v_twins
-
-    def scan_for_twins_old(
-        self, p: list[int], u_type: str, v_type: str, v_first: bool = False, only_u: bool = True
-    ) -> tuple[list[int], list[int]]:
-        """Scan for twins contained organically inside a path."""
-        # Clean twin arrays
-        u, v = (p[0], p[-1])
-        u_twins, v_twins = ([u], [v])
-
-        # Find twins
-        if len(p) > 2:
-            intermediate_ids = p[1:-1]
-            for i in intermediate_ids if v_first is False else intermediate_ids[::-1]:
-                if self.graph.nodes[i]["zx_block"].zx_type == (
-                    u_type if v_first is False else v_type
-                ):
-                    if i not in u_twins:
-                        u_twins.append(i) if v_first is False else v_twins.append(i)
-                else:
-                    if only_u is False:
-                        break
-            if only_u is False:
-                for i in intermediate_ids[::-1] if v_first is False else intermediate_ids:
-                    if (
-                        self.graph.nodes[i]["zx_block"].zx_type == v_type
-                        if v_first is False
-                        else u_type
-                    ):
-                        if i not in v_twins:
-                            v_twins.append(i) if v_first is False else u_twins.append(i)
-                    else:
-                        break
 
         return u_twins, v_twins
 

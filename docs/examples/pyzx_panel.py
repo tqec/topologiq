@@ -21,16 +21,16 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
     from assets.circuits import pyzx_graphs
 
-###########
-# LOGGING #
-###########
-setup_logging()
-
 ##########
 # KWARGS #
 ##########
 # Only give KWARGs that deviate from defaults (see `./src/topologiq/kwargs.py` for defaults).
-kwargs = {"debug": 0}
+kwargs = {"debug": 2}
+
+###########
+# LOGGING #
+###########
+setup_logging(level="INFO" if  kwargs["debug"] > 1 else "WARNING")
 
 #######
 # RUN #
@@ -71,7 +71,7 @@ if __name__ == "__main__":
             num_patch = 3
             kwargs["graph_traverse_mode"] = "bfs-cycles"
         else:
-            num_patch = 2
+            num_patch = 3 if graph_name == "ghz" else 2
             kwargs["graph_traverse_mode"] = "bfs-layers"
 
         # Create MGRAPH
@@ -86,7 +86,8 @@ if __name__ == "__main__":
         builder = CompileManager(aug_zx=aug_zx, mgraph=mgraph, graph_name=graph_name, **kwargs)
         bgraph: BlockGraph = builder.compile()
 
-        # Visualise & write outputs
-        # bgraph.vis()
-
         # Visualise
+        if kwargs["debug"] > 1:
+            bgraph.vis()
+
+        print(f"Succeded. Volume: {bgraph.volume}. Duration: {builder.duration_build}.")
