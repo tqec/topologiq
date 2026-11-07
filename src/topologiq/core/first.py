@@ -7,6 +7,8 @@ Usage:
 
 import networkx as nx
 
+from topologiq.utils.classes import StandardCoord
+
 
 def pick_first_id(
     base_graph: nx.Graph,
@@ -16,7 +18,7 @@ def pick_first_id(
     inputs: list[int],
     s_gates: dict[int, list[tuple[int, int] | None]] | None = None,
     t_gates: dict[int, list[tuple[int, int] | None]] | None = None,
-    override_first_id: int | list[int] | None = None,
+    override: int | list[int] | None = None,
 ) -> tuple[int, tuple[int]]:
     """Pick a node for use as starting point by outer graph manager BFS.
 
@@ -28,7 +30,7 @@ def pick_first_id(
         inputs: A list of spiders formally declared as graph inputs.
         s_gates (optional): A dictionary containing all IDs and edges in S-gate patterns.
         t_gates (optional): A dictionary containing all IDs and edges in T-gate patterns.
-        override_first_id (optional): A specific value to return as first ID or IDs
+        override (optional): A specific value to return as first ID or IDs
 
     Returns:
         first_id: ID of node with highest closeness centrality or random ID from list of highest centrality.
@@ -40,11 +42,11 @@ def pick_first_id(
         raise ValueError("ERROR: base_graph.nodes() empty. Graph appears empty.")
 
     # Return the override if applicable
-    if override_first_id:
-        if isinstance(override_first_id, int):
-            return override_first_id, [override_first_id]
-        elif isinstance(override_first_id, list):
-            return override_first_id[0], override_first_id
+    if override:
+        if isinstance(override, int):
+            return override, [override]
+        elif isinstance(override, list):
+            return override[0], override
         else:
             raise ValueError("Override first ID must be integer or list of integers.")
 
@@ -128,14 +130,14 @@ def pick_first_id(
 def pick_first_kind(
     base_graph: nx.Graph,
     all_first_ids: list[int],
-    override_first_kind: str | None = None,
+    override: str | None = None,
 ) -> tuple[str, list[str]]:
     """Determine the iID and kind of the first block to place in 3D space.
 
     Args:
         base_graph: The BlockGraph being built.
         all_first_ids: A list of other IDs to use as first ID in a multi-source run.
-        override_first_kind: Override value to ensure a predetermined kind.
+        override: Override value to ensure a predetermined kind.
 
     Returns:
         first_kind: Kind of the first block to place in 3D space
@@ -144,8 +146,8 @@ def pick_first_kind(
     """
 
     # Return override if applicable
-    if override_first_kind:
-        return override_first_kind, [override_first_kind]
+    if override:
+        return override, [override]
 
     # Pull the ZX block of first ID
     all_first_kinds = []
@@ -163,3 +165,12 @@ def pick_first_kind(
     first_kind = all_first_kinds[0]
 
     return first_kind, all_first_kinds
+
+
+def pick_first_coords(bound_x: int, bound_y: int) -> StandardCoord:
+    """Define the coordinates for the first placement."""
+    return (
+        0 if bound_x <= 1 else bound_x // 2,
+        0 if bound_y <= 1 else bound_y // 2,
+        1,
+    )

@@ -14,11 +14,11 @@ from topologiq.utils.classes import StandardCoord
 ###############
 # PATH SEARCH #
 ###############
-def get_infinity_path(
+def get_infinity_p(
     mgraph: MetaGraph,
     infinity_subgraph: nx.Graph,
     mgraph_u_ids: list[int],
-    forbidden_coords: set[StandardCoord] = set(),
+    forbid_coords: set[StandardCoord] = set(),
     top_infinity=True,
 ) -> list[int]:
     """Calculate a single infinity path from all possible sources to an arbitrary ID.
@@ -27,7 +27,7 @@ def get_infinity_path(
         mgraph: The `MetaGraph` for the current build.
         infinity_subgraph: A subgraph of the `MetaGraph` filtered for nodes infinity paths can use.
         mgraph_u_ids: All possible source IDs for the infinity path.
-        forbidden_coords: Coordinates that the infinity path should avoid.
+        forbid_coords: Coordinates that the infinity path should avoid.
         top_infinity (optional): Flag to enforce infinity paths flow upwards in time.
 
     """
@@ -40,15 +40,15 @@ def get_infinity_path(
         if u not in all_coords or v not in all_coords:
             return None
 
-        if all_coords[u] in forbidden_coords:
+        if all_coords[u] in forbid_coords:
             return None
 
-        if all_coords[v] in forbidden_coords:
+        if all_coords[v] in forbid_coords:
             return None
 
         if "_sentinel_" not in (u, v):
-            if ((mgraph.graph.nodes[u]["coords"] in all_u_coords) is True) and (
-                (mgraph.graph.nodes[v]["coords"] in all_u_coords) is True
+            if ((mgraph.g.nodes[u]["coords"] in all_u_coords) is True) and (
+                (mgraph.g.nodes[v]["coords"] in all_u_coords) is True
             ):
                 return None
 
@@ -60,13 +60,11 @@ def get_infinity_path(
     # Get a path from any ID to infinity
     for u in mgraph_u_ids:
         # Add taken coords to any incoming infinity paths clashes
-        forbidden_coords = forbidden_coords | {
-            mgraph.graph.nodes[i]["coords"] for i in mgraph.taken_ids
-        }
-        forbidden_coords.discard(mgraph.graph.nodes[u]["coords"])
+        forbid_coords = forbid_coords | {mgraph.g.nodes[i]["coords"] for i in mgraph.taken_ids}
+        forbid_coords.discard(mgraph.g.nodes[u]["coords"])
 
         # Create an array with coords of all u_ids to ensure only one is hit
-        all_u_coords = [mgraph.graph.nodes[i]["coords"] for i in mgraph_u_ids]
+        all_u_coords = [mgraph.g.nodes[i]["coords"] for i in mgraph_u_ids]
 
         # Default to empty path
         path_to_sentinel = []
@@ -97,7 +95,7 @@ def get_infinity_path(
 
                 # Ensure path has no repeat coordinates
                 if path_to_sentinel:
-                    p_coords = [mgraph.graph.nodes[i]["coords"] for i in path_to_sentinel[:-1]]
+                    p_coords = [mgraph.g.nodes[i]["coords"] for i in path_to_sentinel[:-1]]
                     repeat_coords = [i for i in p_coords if p_coords.count(i) > 1]
 
                     # Accept edge if it does not have repeat coordinates
@@ -126,13 +124,13 @@ def get_infinity_path(
 ###################
 # PATH MANAGEMENT #
 ###################
-def identify_conflict_infinity(
+def id_conflict_infinity(
     mgraph: MetaGraph,
     infinity_subgraph: nx.Graph,
     p: list[int],
     mgraph_to_zx_ids: dict[int, int],
     zx_to_mgraph_ids: dict[int, list[int]],
-    forbidden_coords: set[StandardCoord] = set(),
+    forbid_coords: set[StandardCoord] = set(),
     pre_existing_clashes: set[StandardCoord] = set(),
     skip_ids: set[int] = set(),
     include_alt_path: bool = True,
@@ -146,7 +144,7 @@ def identify_conflict_infinity(
         p: An arbitrary path to test against infinities (can be an infinity itself).
         mgraph_to_zx_ids: A mapping where each MGRAPH ID is linked to its corresponding ZX ID.
         zx_to_mgraph_ids: A mapping where each ZX ID is linked to corresponding MGRAPH IDs.
-        forbidden_coords (optional): Coordinates to avoid.
+        forbid_coords (optional): Coordinates to avoid.
         pre_existing_clashes (optional): Coordinates previously identified as problematic.
         skip_ids (optional): A set with IDs for which to ignore their corresponding infinities.
         include_alt_path (optional): Whether to include an coords of `p` in clashes to avoid.
@@ -154,7 +152,7 @@ def identify_conflict_infinity(
 
     """
     # Identify conflict
-    potential_path_coords = {mgraph.graph.nodes[i]["coords"] for i in p}
+    potential_path_coords = {mgraph.g.nodes[i]["coords"] for i in p}
 
     # Identify the conflicting infinity
     for k, v in mgraph.infinity_coords.items():
@@ -173,15 +171,15 @@ def identify_conflict_infinity(
 
             # Find alternative infinity path starting at any valid twin source
             clashes = (
-                forbidden_coords | potential_path_coords
+                forbid_coords | potential_path_coords
                 if include_alt_path is True
                 else pre_existing_clashes
             )
-            alt_path = get_infinity_path(
+            alt_path = get_infinity_p(
                 mgraph,
                 infinity_subgraph,
                 mgraph_u_ids=k_twins,
-                forbidden_coords=clashes,
+                forbid_coords=clashes,
                 top_infinity=False if bgraph_id in inputs else True,
             )
 
@@ -212,5 +210,5 @@ def replace_conflict_infinity(
         mgraph_v_ids (optional): Target IDs for the current edge (to ignore when re-testing for conflicts).
 
     """
-    mgraph.infinity_coords[conflict_id] = [mgraph.graph.nodes[i]["coords"] for i in alt_path]
+    mgraph.infinity_coords[conflict_id] = [mgraph.g.nodes[i]["coords"] for i in alt_path]
     return mgraph.check_clash_infinity_coords(p, u_ids=mgraph_u_ids, v_ids=mgraph_v_ids)

@@ -15,24 +15,19 @@ from itertools import chain
 from pathlib import Path
 
 import networkx as nx
-import numpy as np
 
 from topologiq.core.bgraph import BlockGraph
 from topologiq.core.blocks import ZXBlockRegistry
 from topologiq.core.dijkstra import multi_source_dijkstra, multi_source_dijkstra_path
-from topologiq.core.first import pick_first_id, pick_first_kind
-from topologiq.core.infinity import (
-    get_infinity_path,
-    identify_conflict_infinity,
-    replace_conflict_infinity,
-)
+from topologiq.core.first import pick_first_coords, pick_first_id, pick_first_kind
+from topologiq.core.infinity import get_infinity_p, id_conflict_infinity, replace_conflict_infinity
+from topologiq.core.iter import pack_iter_meta
 from topologiq.core.kwargs import check_assemble_kwargs
 from topologiq.core.mgraph import MetaGraph
 from topologiq.core.queue import queue_precalc
 from topologiq.core.transform import handle_s_spider, handle_t_spider, max_edge_enforce
 from topologiq.input.zx_manager import AugmentedZXGraph
 from topologiq.utils.classes import StandardCoord
-from topologiq.utils.euclidean import get_euclidean
 from topologiq.utils.file import rm_temp_files
 from topologiq.utils.time import datetime_manager
 
@@ -135,29 +130,29 @@ class CompileManager:
         logger.info("├── Placing first block.")
 
         # Edge/iteration meta-params
-        self.is_cross_edge, self.is_hadamard = (False, False)
+        self.is_cross_edge, self.is_hadamard, self.v = (False, False, None)
 
         # Inject boundary block if first kind is boundary
         if self.first_kind in ["OOO", "YYO", "TTO"]:
-            mgraph_id = min(self.mgraph.nodes_by_coords[self.first_coords])
             alt_block = self.mgraph.block_registry.get_create(kind=self.first_kind)
-            self.mgraph.graph.nodes[mgraph_id]["zx_block"] = alt_block
+            mgraph_id = min(self.mgraph.block_coords[self.first_coords])
+            self.mgraph.g.nodes[mgraph_id]["zx_block"] = alt_block
         else:
-            candidate_mgraph_ids = [
+            mgraph_ids = [
                 i
-                for i in self.mgraph.nodes_by_coords[self.first_coords]
-                if self.mgraph.graph.nodes[i]["zx_block"].kind == self.first_kind
+                for i in self.mgraph.block_coords[self.first_coords]
+                if self.mgraph.g.nodes[i]["zx_block"].kind == self.first_kind
             ]
 
             mgraph_id = None
-            for i in candidate_mgraph_ids:
-                zx_block = self.mgraph.graph.nodes[i]["zx_block"]
+            for i in mgraph_ids:
+                zx_block = self.mgraph.g.nodes[i]["zx_block"]
                 if zx_block.get_fulfillment_kinds[0] == zx_block.kind:
                     mgraph_id = i
                     break
 
         # Remove non-applicable MGRAPH blocks
-        self.mgraph.remove_by_coords(
+        self.mgraph.rm_by_coords(
             self.first_coords,
             skip_ids=set([mgraph_id]),
             rm_below=3 if self.first_kind == "TTO" else 0,
@@ -165,7 +160,7 @@ class CompileManager:
 
         # Create infinity path emanating from first cube
         self.mgraph.update_infinity_subgraph()
-        self.v_infinity_p = get_infinity_path(
+        self.v_infinity_p = get_infinity_p(
             self.mgraph,
             self.mgraph.infinity_subgraph,
             mgraph_u_ids=[mgraph_id],
@@ -178,7 +173,7 @@ class CompileManager:
         self.update_mgraph_node(
             mgraph_id, taken=True, zx_id=self.first_id, infinity_ids=self.v_infinity_p
         )
-        self.update_base_graph(self.first_id, u_mgraph_ids=[mgraph_id])
+        self.update_base_graph(self.first_id, u_mgraph_ids=[mgraph_id], u_pending_adj=0)
 
         # End timer
         _, self.t_iter = datetime_manager(t_1=self.t_1_iter)
@@ -227,7 +222,7 @@ class CompileManager:
                 # Pick a winner and break out of loop if successful
                 if self.pick_winner():
                     # Add winner path to MGRAPH
-                    self.add_winner_to_mgraph()
+                    self.add_winner_p()
 
                     # Purge infinity paths before moving on to next edge
                     self._purge_infinity_coords()
@@ -257,24 +252,52 @@ class CompileManager:
         # Nullify any partial BGRAPH created during build
         self.iter_bgraph = None
 
+    def update_iter_meta(self):
+        """Update key characteristics defining behaviour for an arbitrary iteration in the algorithm's main loop."""
+
+        # Hadamard and cross edge flags
+        self.is_hadamard = self.base_graph.edges[self.u, self.v]["e_type"] == "HADAMARD"
+        self.is_cross_edge = (self.u in self.completed_ids and self.v in self.completed_ids) and (
+            (self.u, self.v) not in self.completed_edges
+        )
+
+        # Source info
+        self.mgraph_u_ids = self.zx_to_mgraph_ids[self.u]
+        self.u_zx_block = self.base_graph.nodes[self.u]["zx_block"]
+        self.u_zx_type = self.u_zx_block.zx_type
+
+        # Target info
+        self.mgraph_v_ids = self.zx_to_mgraph_ids[self.v]
+        self.v_zx_block = self.base_graph.nodes[self.v]["zx_block"]
+        self.v_zx_type = self.v_zx_block.zx_type
+        self.valid_target_ids = self.mgraph.get_ids_by_type(self.v_zx_block.zx_type)
+
+        # Path info
+        self.p_coords: set[int] = {}
+
+        # Loop bounds
+        self.d, self.max_d, self.winner_path = (
+            2 if self.v in self.t_patterns else 1,
+            20 if self.is_cross_edge is False else 1,
+            None,
+        )
+
     def get_candidates_standard(self):
         """Identify the valid paths for a single iteration of a standard edge."""
         # Reset valid paths to clear room for iteration
         self.valid_paths, self.forbidden_paths = ({}, [])
-        self.forbidden_coords = self.mgraph.get_flat_infinity_coords(
-            skip_ids=tuple(self.mgraph_u_ids)
-        )
+        self.forbid_coords = self.mgraph.get_flat_infinity_coords(skip_ids=tuple(self.mgraph_u_ids))
 
         if self.u_zx_type in ["Y", "T"]:
             bad_first_moves = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, -1)]
-            u_coords = [self.mgraph.graph.nodes[i]["coords"] for i in self.mgraph_u_ids]
+            u_coords = [self.mgraph.g.nodes[i]["coords"] for i in self.mgraph_u_ids]
             for coords in u_coords:
                 x, y, z = coords
-                self.forbidden_coords.update(
+                self.forbid_coords.update(
                     [(x + m_x, y + m_y, z + m_z) for m_x, m_y, m_z in bad_first_moves]
                 )
                 if self.u_zx_type == "T":
-                    self.forbidden_coords.update([(x, y, z - i) for i in range(1, 3)])
+                    self.forbid_coords.update([(x, y, z - i) for i in range(1, 3)])
 
         # Get all paths
         paths = multi_source_dijkstra_path(
@@ -284,7 +307,7 @@ class CompileManager:
             target_zx_type=self.v_zx_type,
             cutoff=self.d,
             node_coords=nx.get_node_attributes(self.mgraph.subgraph, "coords"),
-            forbidden_coords=self.forbidden_coords,
+            forbid_coords=self.forbid_coords,
             hdm=self.is_hadamard,
         )
 
@@ -292,8 +315,8 @@ class CompileManager:
         if self.v_zx_type in ["Y", "T", "XZ"]:
             temp_paths = {}
             for k, p in self.valid_paths.items():
-                x, y, z = self.mgraph.graph.nodes[p[-1]]["coords"]
-                neigh_z = self.mgraph.graph.nodes[p[-2]]["coords"][2]
+                x, y, z = self.mgraph.g.nodes[p[-1]]["coords"]
+                neigh_z = self.mgraph.g.nodes[p[-2]]["coords"][2]
                 if self.v_zx_type == "T" and neigh_z > z:
                     if self.mgraph.check_coords_taken((x, y, z - 1)) is False:
                         if self.mgraph.check_coords_taken((x, y, z - 2)) is False:
@@ -322,7 +345,7 @@ class CompileManager:
         # Get shortest path between source and target
         path_found, self.candidates, self.forbidden_paths = (False, [], [])
         for u in self.mgraph_v_ids:
-            self.forbidden_coords = self.mgraph.get_flat_infinity_coords(
+            self.forbid_coords = self.mgraph.get_flat_infinity_coords(
                 skip_ids=tuple([*self.mgraph_u_ids, *self.mgraph_v_ids])
             )
 
@@ -339,13 +362,13 @@ class CompileManager:
                         target=u,
                         cutoff=cutoff,
                         node_coords=nx.get_node_attributes(self.mgraph.subgraph, "coords"),
-                        forbidden_coords=self.forbidden_coords,
+                        forbid_coords=self.forbid_coords,
                         forbidden_paths=self.forbidden_paths,
                         hdm=self.is_hadamard,
                     )
                     self.valid_paths = {p[-1]: p}
                 except nx.NetworkXNoPath:
-                    self.forbidden_coords = set()
+                    self.forbid_coords = set()
                     break
 
                 # Break if paths start repeating
@@ -371,6 +394,11 @@ class CompileManager:
 
         # Examine valid paths one by one
         for p in self.valid_paths.values():
+            # Extract path coords
+            self.p_coords, self.p_coords_no_u, self.p_coords_no_v = self.mgraph.get_p_coords_trims(
+                p
+            )
+
             # Scan for twins before checking anything
             self._scan_for_twins(p)
 
@@ -380,13 +408,13 @@ class CompileManager:
                 continue
 
             # Check if source keeps or can replace infinity
-            if self.check_source_infinity(p) is False:
+            if self.check_u_infinity(p) is False:
                 self.forbidden_paths.append(p[:-2])
                 self.forbidden_paths.append(p)
                 continue
 
             # Check if target has enough paths to infinity
-            if self.check_target_infinity(p) is False:
+            if self.check_v_infinity(p) is False:
                 self.forbidden_paths.append(p)
                 continue
 
@@ -394,33 +422,6 @@ class CompileManager:
             if self.promote_to_candidate(p) is False:
                 self.forbidden_paths.append(p)
                 continue
-
-    def update_iter_meta(self):
-        """Update key characteristics defining behaviour for an arbitrary iteration in the algorithm's main loop."""
-
-        # Hadamard and cross edge flags
-        self.is_hadamard = self.base_graph.edges[self.u, self.v]["e_type"] == "HADAMARD"
-        self.is_cross_edge = (self.u in self.completed_ids and self.v in self.completed_ids) and (
-            (self.u, self.v) not in self.completed_edges
-        )
-
-        # Source info
-        self.mgraph_u_ids = self.zx_to_mgraph_ids[self.u]
-        self.u_zx_block = self.base_graph.nodes[self.u]["zx_block"]
-        self.u_zx_type = self.u_zx_block.zx_type
-
-        # Target info
-        self.mgraph_v_ids = self.zx_to_mgraph_ids[self.v]
-        self.v_zx_block = self.base_graph.nodes[self.v]["zx_block"]
-        self.v_zx_type = self.v_zx_block.zx_type
-        self.valid_target_ids = self.mgraph.get_ids_by_type(self.v_zx_block.zx_type)
-
-        # Loop bounds
-        self.d, self.max_d, self.winner_path = (
-            2 if self.v in self.t_patterns else 1,
-            20 if self.is_cross_edge is False else 1,
-            None,
-        )
 
     def check_path_to_infinities(self, p: list[int]) -> bool:
         """Promote a valid path to candidate if it clears checks against infinity paths."""
@@ -431,7 +432,7 @@ class CompileManager:
 
         # Try exchanging outer infinity paths if there are conflicts
         if len(clashes) > 0:
-            return self.identify_replace_conflict_infinity(
+            return self.id_replace_conflict_infinity(
                 p,
                 pre_existing_clashes=clashes,
                 skip_ids=set(self.mgraph_u_ids) | set(self.mgraph_v_ids),
@@ -440,7 +441,7 @@ class CompileManager:
 
         return True
 
-    def check_target_infinity(self, p: list[int]) -> bool:
+    def check_v_infinity(self, p: list[int]) -> bool:
         """Check if an arbitrary cube has enough paths to infinity."""
         # Prelims
         self.v_infinity_p = []
@@ -455,34 +456,34 @@ class CompileManager:
             return True
 
         # Create a set containing coords blocked by path
-        forbidden_coords = {self.mgraph.graph.nodes[i]["coords"] for i in p[:-1]}
+        forbid_coords = self.p_coords_no_v
 
         # Find an infinity path for tentative target
-        u_inf_coords = (
-            {self.mgraph.graph.nodes[i]["coords"] for i in self.u_infinity_p[1:]}
-            if (
-                self.u_infinity_p not in [[], [-1]]
-                or self.mgraph_u_ids[0] not in self.mgraph.infinity_coords
-            )
-            else set(self.mgraph.infinity_coords[self.mgraph_u_ids[0]])
-        )
+        if (
+            self.u_infinity_p not in [[], [-1]]
+            or self.mgraph_u_ids[0] not in self.mgraph.infinity_coords
+        ):
+            u_inf_coords = self.mgraph.get_p_coords(self.u_infinity_p[1:])
+        else:
+            u_inf_coords = set(self.mgraph.infinity_coords[self.mgraph_u_ids[0]])
+
         prev_p = None
-        while forbidden_coords:
+        while forbid_coords:
             # Find a path to any infinity point
-            self.v_infinity_p = get_infinity_path(
+            self.v_infinity_p = get_infinity_p(
                 self.mgraph,
                 self.mgraph.infinity_subgraph,
                 mgraph_u_ids=(
                     [*self.mgraph_v_ids, *self.v_twins] if self.is_cross_edge is True else [p[-1]]
                 ),
-                forbidden_coords=forbidden_coords,
+                forbid_coords=forbid_coords,
                 top_infinity=(
                     False
                     if (
                         self.v in self.inputs
                         or (
                             self.v in self.t_patterns
-                            and self.mgraph.graph.nodes[p[-1]]["coords"][-1] != 0
+                            and self.mgraph.g.nodes[p[-1]]["coords"][-1] != 0
                         )
                     )
                     else True
@@ -491,6 +492,7 @@ class CompileManager:
             if self.v_infinity_p in ([], prev_p):
                 return False
             prev_p = self.v_infinity_p
+            v_inf_coords = self.mgraph.get_p_coords(self.v_infinity_p)
 
             # Check for overlaps with other infinity paths
             new_clashes = self.mgraph.check_clash_infinity_coords(
@@ -500,18 +502,15 @@ class CompileManager:
             )
 
             # Check for distant clashes with source infinity
-            clashes_with_source = (
-                set([self.mgraph.graph.nodes[i]["coords"] for i in self.v_infinity_p])
-                & u_inf_coords
-            )
+            clashes_with_source = v_inf_coords & u_inf_coords
             if len(clashes_with_source) > 0:
                 repeat = False
                 for i in self.v_infinity_p[:2]:
-                    if self.mgraph.graph.nodes[i]["coords"] in clashes_with_source:
+                    if self.mgraph.g.nodes[i]["coords"] in clashes_with_source:
                         pass
                     else:
                         repeat = True
-                        forbidden_coords.update(clashes_with_source)
+                        forbid_coords.update(clashes_with_source)
                         break
                 if repeat is True:
                     continue
@@ -519,22 +518,21 @@ class CompileManager:
             # Update forbidden coords if path clashes exist
             pre_alt_p = None
             if new_clashes:
-                infinity_coords = {self.mgraph.graph.nodes[i]["coords"] for i in self.v_infinity_p}
                 for i, coords in self.mgraph.infinity_coords.items():
-                    i_clashes = infinity_coords & set(coords)
+                    i_clashes = v_inf_coords & set(coords)
                     other_infinity_coords = self.mgraph.get_flat_infinity_coords(
                         skip_ids=tuple([i])
                     )
                     if len(i_clashes) > 0:
                         i_zx = self.mgraph_to_zx_ids[i]
-                        alt_p = get_infinity_path(
+                        alt_p = get_infinity_p(
                             self.mgraph,
                             self.mgraph.infinity_subgraph,
                             mgraph_u_ids=self.zx_to_mgraph_ids[i_zx],
-                            forbidden_coords=(
-                                forbidden_coords
+                            forbid_coords=(
+                                forbid_coords
                                 | new_clashes
-                                | infinity_coords
+                                | v_inf_coords
                                 | i_clashes
                                 | other_infinity_coords
                             ),
@@ -549,37 +547,29 @@ class CompileManager:
                             self.infinity_replacements[i] = alt_p
                             return True
                         else:
-                            forbidden_coords.update(new_clashes)
+                            forbid_coords.update(new_clashes)
 
             else:
                 # Check standard edges for second infinity
                 if self.is_cross_edge is False or self.v in self.t_patterns:
+                    v_infinity_p_coords = self.mgraph.get_p_coords(self.v_infinity_p[1:])
                     extra_infinity_p = []
                     if self.is_cross_edge is False:
-                        extra_infinity_p = get_infinity_path(
+                        extra_infinity_p = get_infinity_p(
                             self.mgraph,
                             self.mgraph.infinity_subgraph,
                             mgraph_u_ids=[p[-1]],
-                            forbidden_coords=(
-                                forbidden_coords
-                                | {
-                                    self.mgraph.graph.nodes[i]["coords"]
-                                    for i in self.v_infinity_p[1:]
-                                }
-                            ),
+                            forbid_coords=forbid_coords | v_infinity_p_coords,
                             top_infinity=False if self.v in self.inputs else True,
                         )
 
                     # Accept if we make it all the way here
                     if self.v in self.t_patterns:
-                        infinity_coords = {
-                            self.mgraph.graph.nodes[i]["coords"] for i in self.v_infinity_p[1:]
-                        }
-                        extra_infinity_p = get_infinity_path(
+                        extra_infinity_p = get_infinity_p(
                             self.mgraph,
                             self.mgraph.infinity_subgraph,
                             mgraph_u_ids=self.v_twins,
-                            forbidden_coords=forbidden_coords | infinity_coords,
+                            forbid_coords=forbid_coords | v_infinity_p_coords,
                             top_infinity=True,
                         )
 
@@ -588,7 +578,7 @@ class CompileManager:
 
                 return True
 
-    def check_source_infinity(self, p: list[int]) -> bool:
+    def check_u_infinity(self, p: list[int]) -> bool:
         """Check if source has enough paths to infinity."""
         # Prelims
         self.u_infinity_p, clashes = ([], set())
@@ -601,28 +591,27 @@ class CompileManager:
         _, clashes = self._pre_existing_infinity_valid(p, u_or_v="u")
 
         # Flag if broken infinity is needed
-        p_coords: set[StandardCoord] = {self.mgraph.graph.nodes[c]["coords"] for c in p[1:]}
-        self.forbidden_coords = set()
+        self.forbid_coords = set()
         if len(clashes) > 0:
             # Find alternative paths
-            new_clashes = p_coords.copy()
+            new_clashes = self.p_coords_no_u.copy()
             skip_ids = (
                 tuple([*self.mgraph_u_ids, *self.v_twins])
                 if self.is_cross_edge
                 else tuple(self.mgraph_u_ids)
             )
-            self.forbidden_coords = p_coords | self.mgraph.get_flat_infinity_coords(
+            self.forbid_coords = self.p_coords_no_u | self.mgraph.get_flat_infinity_coords(
                 skip_ids=skip_ids
             )
             prev_p = None
 
             while len(new_clashes) > 0:
                 # Find a path to any infinity point
-                self.u_infinity_p = get_infinity_path(
+                self.u_infinity_p = get_infinity_p(
                     self.mgraph,
                     self.mgraph.infinity_subgraph,
                     mgraph_u_ids=self.u_twins,
-                    forbidden_coords=self.forbidden_coords,
+                    forbid_coords=self.forbid_coords,
                     top_infinity=False if self.u in self.inputs else True,
                 )
                 if self.u_infinity_p in ([], prev_p):
@@ -636,9 +625,9 @@ class CompileManager:
 
                 # Identify & try resolving conflicts if clashes exist
                 if len(new_clashes) > 0:
-                    _ = self.identify_replace_conflict_infinity(
+                    _ = self.id_replace_conflict_infinity(
                         self.u_infinity_p,
-                        forbidden_coords=self.forbidden_coords,
+                        forbid_coords=self.forbid_coords,
                         clashes=new_clashes,
                     )
 
@@ -647,38 +636,15 @@ class CompileManager:
     def promote_to_candidate(self, p: list[int]):
         """Promote a valid path to candidate if it clears checks against infinity paths."""
         if self.v_zx_type in ["O", "T", "XZ", "Y"] or self.v_infinity_p is not None:
-            # Determine distance between target and BGRAPH centre
-            x_mean: float = np.mean(list(self.mgraph.taken_coords_by_axis["x"]))
-            y_mean: float = np.mean(list(self.mgraph.taken_coords_by_axis["y"]))
-            z_mean: float = np.mean(list(self.mgraph.taken_coords_by_axis["z"]))
-            centre_coords: tuple[float, float, float] = (x_mean, y_mean, z_mean)
-            d_v_to_centre = get_euclidean(self.mgraph.graph.nodes[p[-1]]["coords"], centre_coords)
-
-            # Package info of source and target needed in the value function
-            u_meta: dict[str, int] = {
-                "zx_type": self.types[self.u],
-                "qubit": self.qubits[self.u] if self.u in self.qubits else None,
-                "row": self.rows[self.u] if self.u in self.rows else None,
-                "coords": self.mgraph.graph.nodes[p[0]]["coords"],
-                "d_to_centre": None,
-            }
-            v_meta: dict[str, int] = {
-                "zx_type": self.types[self.v],
-                "qubit": self.qubits[self.v] if self.v in self.qubits else None,
-                "row": self.rows[self.v] if self.v in self.rows else None,
-                "coords": self.mgraph.graph.nodes[p[-1]]["coords"],
-                "d_to_centre": d_v_to_centre,
-                "force_down": True if self.v in self.t_patterns else False,
-            }
+            select_zx_trackers = (self.types, self.qubits, self.rows, self.t_patterns)
+            u_pack = (self.u, self.u_infinity_p, self.u_twins)
+            v_pack = (self.v, self.v_infinity_p, self.v_twins)
+            u_meta, v_meta = pack_iter_meta(self.mgraph, p, u_pack, v_pack, select_zx_trackers)
 
             candidate_path = CandidatePath(
                 path=p,
-                u_infinity_p=self.u_infinity_p,
-                v_infinity_p=self.v_infinity_p,
                 u_meta=u_meta,
                 v_meta=v_meta,
-                u_twins=self.u_twins,
-                v_twins=self.v_twins,
                 infinity_replacements=self.infinity_replacements,
                 weights=[self._kwargs["path_len_weight"]],
             )
@@ -695,39 +661,30 @@ class CompileManager:
             self.winner_path = max(self.candidates)
             if len(self.winner_path.infinity_replacements) > 0:
                 for i, p in self.winner_path.infinity_replacements.items():
-                    self.mgraph.infinity_coords[i] = [
-                        self.mgraph.graph.nodes[i]["coords"] for i in p
-                    ]
+                    self.mgraph.infinity_coords[i] = [self.mgraph.g.nodes[i]["coords"] for i in p]
             return True
         return False
 
-    def add_winner_to_mgraph(self):
+    def add_winner_p(self):
         """Add winner path to MGRAPH."""
         # Update base ZX graph nodes
-        self.update_base_graph(
-            u=self.u,
-            u_mgraph_ids=self.winner_path.u_twins,
-            u_pending=-1,
-            v=self.v,
-            v_mgraph_ids=self.winner_path.v_twins,
-            v_pending=-1,
-        )
+        self.update_base_graph(u=self.u)
         self.winner_paths[(self.u, self.v)] = self.winner_path
 
         # Update MGRAPH
-        if self.winner_path.u_infinity_p != [-1]:
+        if self.winner_path.u_meta["infinity_p"] != [-1]:
             base_twin_id = self.zx_to_mgraph_ids[self.u][0]
-            self.mgraph.add_to_infinity_coords(base_twin_id, self.winner_path.u_infinity_p)
-        if self.winner_path.v_infinity_p != [-1]:
+            self.mgraph.add_to_infinity_coords(base_twin_id, self.winner_path.u_meta["infinity_p"])
+        if self.winner_path.v_meta["infinity_p"] != [-1]:
             if self.v in self.zx_to_mgraph_ids:
                 base_twin_id = self.zx_to_mgraph_ids[self.v][0]
             else:
                 raise ValueError("self.v not in bgraph_to_mgraph_ids. SHOULD NOT HAVE HAPPENED!")
-            self.mgraph.add_to_infinity_coords(base_twin_id, self.winner_path.v_infinity_p)
+            self.mgraph.add_to_infinity_coords(base_twin_id, self.winner_path.v_meta["infinity_p"])
 
         for i in self.winner_path.path:
             # Update tracker for max. taken Z coordinate
-            self.max_z = max(self.max_z, self.mgraph.graph.nodes(data="coords")[i][-1])
+            self.max_z = max(self.max_z, self.mgraph.g.nodes(data="coords")[i][-1])
 
             # Reduce number of pending for source node
             if i == self.winner_path.path[0]:
@@ -739,7 +696,7 @@ class CompileManager:
             else:
                 # Set edge to prior as taken
                 prev_id = self.winner_path.path[self.winner_path.path.index(i) - 1]
-                self.mgraph.graph.edges[prev_id, i]["taken"] = True
+                self.mgraph.g.edges[prev_id, i]["taken"] = True
 
                 # Add block/coordinate to taken trackers
                 self.mgraph.add_to_taken(i)
@@ -761,50 +718,42 @@ class CompileManager:
                             fulfill_kinds = self.v_zx_block.get_fulfillment_kinds
                         else:
                             ref_neigh_id = self.winner_path.path[-2]
-                            ref_kind = self.mgraph.graph.nodes[ref_neigh_id]["zx_block"].kind
+                            ref_kind = self.mgraph.g.nodes[ref_neigh_id]["zx_block"].kind
                             fulfill_kinds = [ref_kind[:2] + "*"]
 
                         new_block = self.mgraph.block_registry.get_create(kind=fulfill_kinds[0])
-                        self.mgraph.graph.nodes[i]["zx_block"] = new_block
+                        self.mgraph.g.nodes[i]["zx_block"] = new_block
                         self.base_graph.nodes[self.v]["zx_block"] = new_block
                 else:
                     # Update MGRAPH node as taken & remove other blocks at coords
                     self.mgraph.update_node(i, taken=True, rm_others_at_coords=True)
 
     def update_base_graph(
-        self,
-        u: int,
-        u_mgraph_ids: list[int],
-        u_pending: int | None = None,
-        v: int | None = None,
-        v_mgraph_ids: list[int] | None = None,
-        v_pending: int | None = None,
+        self, u: int, u_mgraph_ids: list[int] | None = None, u_pending_adj: int = -1
     ):
         """Update base ZX graph nodes."""
         # Source
-        for i in u_mgraph_ids:
+        for i in u_mgraph_ids if u_mgraph_ids is not None else self.winner_path.u_meta["twins"]:
             if i not in self.zx_to_mgraph_ids[u]:
                 self.zx_to_mgraph_ids[u].append(i)
             self.mgraph_to_zx_ids[i] = u
-        if u_pending is not None:
-            if u_pending < 0:
-                self.pending[u] += u_pending
+        if u_pending_adj != 0:
+            self.pending[u] += u_pending_adj
 
         # Target
-        if v is not None and v_mgraph_ids is not None:
-            for i in v_mgraph_ids:
-                if i not in self.zx_to_mgraph_ids[v]:
-                    self.zx_to_mgraph_ids[v].append(i)
-                self.mgraph_to_zx_ids[i] = v
-        if v_pending is not None:
-            if v_pending < 0:
-                self.pending[v] += v_pending
+        if self.v is not None:
+            if self.winner_path.v_meta["twins"] is not None:
+                for i in self.winner_path.v_meta["twins"]:
+                    if i not in self.zx_to_mgraph_ids[self.v]:
+                        self.zx_to_mgraph_ids[self.v].append(i)
+                    self.mgraph_to_zx_ids[i] = self.v
+            self.pending[self.v] -= 1
 
         # IDs to completed set as applicable
         self.completed_ids.add(u)
-        if v is not None:
-            self.completed_ids.add(v)
-            self.completed_edges.add((u, v))
+        if self.v is not None:
+            self.completed_ids.add(self.v)
+            self.completed_edges.add((u, self.v))
 
     def update_mgraph_node(
         self,
@@ -832,23 +781,23 @@ class CompileManager:
         else:
             self.d += 1
 
-    def identify_replace_conflict_infinity(
+    def id_replace_conflict_infinity(
         self,
         p: list[int],
-        forbidden_coords: set[StandardCoord] = set(),
+        forbid_coords: set[StandardCoord] = set(),
         clashes: set[StandardCoord] = set(),
         skip_ids: set[int] = set(),
         include_alt_path: bool = True,
     ):
         """Identify and replace the specific source of a conflict between a path and infinity paths."""
         # Identify the conflicting infinity
-        conflict_id, alt_path = identify_conflict_infinity(
+        conflict_id, alt_path = id_conflict_infinity(
             self.mgraph,
             self.mgraph.infinity_subgraph,
             p,
             self.mgraph_to_zx_ids,
             self.zx_to_mgraph_ids,
-            forbidden_coords=forbidden_coords,
+            forbid_coords=forbid_coords,
             pre_existing_clashes=clashes,
             skip_ids=skip_ids,
             include_alt_path=include_alt_path,
@@ -867,14 +816,14 @@ class CompileManager:
 
             # Reject if replacement infinity creates other conflicts
             if len(new_clashes) > 0:
-                self.forbidden_coords.update(clashes)
+                self.forbid_coords.update(clashes)
                 return False
 
             # Approve if no conflicts found for replacement infinity
             return True
 
         # Reject if no alternative infinity is available
-        self.forbidden_coords.update(clashes)
+        self.forbid_coords.update(clashes)
         return False
 
     def create_bgraph(self, is_final_vis=True, iter_fail=False, verbose: bool = True) -> BlockGraph:
@@ -956,7 +905,7 @@ class CompileManager:
             self.base_graph, self.block_registry, self.aug_zx, self.types
         )
         if self.new_twin_ids != {}:
-            self._update_base_trackers(update_duplicates=True)
+            self._update_trackers(update_duplicates=True)
 
     def _prep_s_t_gates(self):
         """Convert spiders with phases to Y- and T-cube patterns."""
@@ -997,7 +946,7 @@ class CompileManager:
                 logger.warning("Error calculating time dependencies: %s", e)
 
         # Update trackers to reflect changes
-        self._update_base_trackers()
+        self._update_trackers()
 
     def _prep_predecessors(self):
         """Build a dictionary of cubes with PREDECESSORs."""
@@ -1033,9 +982,29 @@ class CompileManager:
     def _prep_first(self):
         """Prefill first ID, kind, and coords."""
         logger.info("├── Placing 1st block.")
-        self._get_first_id()
-        self._get_first_kind()
-        self._get_first_coords()
+
+        # ID
+        self.first_id, self.all_first_ids = pick_first_id(
+            self.base_graph,
+            self._kwargs["first_id_strategy"],
+            self.qubits,
+            self.rows,
+            self.inputs,
+            s_gates=self.s_gates,
+            t_gates=self.t_gates,
+            override=self._kwargs["first_cube"][0],
+        )
+        logger.info("│   └── 1st ID/IDs: %s, %s.", self.first_id, self.all_first_ids)
+
+        # Kind
+        self.first_kind, self.all_first_kinds = pick_first_kind(
+            self.base_graph, self.all_first_ids, override=self._kwargs["first_cube"][1]
+        )
+        logger.info("│   └── 1st kind/kinds: %s, %s.", self.first_kind, self.all_first_kinds)
+
+        # Coords
+        self.first_coords = pick_first_coords(self.mgraph.bounds.x, self.mgraph.bounds.x)
+        logger.info("│   └── 1st coords: %s.", self.first_coords)
 
     def _prep_queue(self):
         """Define the graph traversing order (queue)."""
@@ -1054,7 +1023,7 @@ class CompileManager:
         logger.info("├── Pre-generating queue.")
         logger.info("│   └── Queue (length): %s", len(self.queue))
 
-    def _update_base_trackers(self, update_duplicates: bool = False):
+    def _update_trackers(self, update_duplicates: bool = False):
         """Update ID trackers to match changes in input graph."""
         # Default
         self.ids = set(self.base_graph.nodes())
@@ -1098,7 +1067,7 @@ class CompileManager:
         for i, p in self.mgraph.infinity_coords.items():
             bgraph_id = self.mgraph_to_zx_ids[i]
             mgraph_ids = self.zx_to_mgraph_ids[bgraph_id]
-            exempt_coords = {self.mgraph.graph.nodes[i]["coords"] for i in mgraph_ids}
+            exempt_coords = {self.mgraph.g.nodes[i]["coords"] for i in mgraph_ids}
 
             taken_coords_pruned = self.mgraph.taken_coords - exempt_coords
             for coord in p[1:]:
@@ -1111,28 +1080,28 @@ class CompileManager:
             bgraph_id = self.mgraph_to_zx_ids[i]
 
             # Remove current source from coordinates to check for clashes
-            u_coords: StandardCoord = self.mgraph.graph.nodes[i]["coords"]
+            u_coords: StandardCoord = self.mgraph.g.nodes[i]["coords"]
             rm_coords_cc = rm_coords.copy()
             rm_coords_cc.discard(u_coords)
 
             # Try getting a path that avoids conflict coordinates
             infinity_path_ids = []
             new_clashes = set(rm_coords_cc)
-            forbidden_coords = set(rm_coords_cc)
+            forbid_coords = set(rm_coords_cc)
             while new_clashes:
                 # Find a path to any infinity point
-                infinity_path_ids = get_infinity_path(
+                infinity_path_ids = get_infinity_p(
                     self.mgraph,
                     self.mgraph.infinity_subgraph,
                     mgraph_u_ids=[i],
-                    forbidden_coords=forbidden_coords,
+                    forbid_coords=forbid_coords,
                     top_infinity=False if bgraph_id in self.inputs else True,
                 )
 
                 # Check for overlaps with other infinity paths
                 new_clashes = self.mgraph.check_clash_infinity_coords(infinity_path_ids, u_ids=[i])
                 if new_clashes:
-                    forbidden_coords.update(new_clashes)
+                    forbid_coords.update(new_clashes)
                 else:
                     self.mgraph.add_to_infinity_coords(i, infinity_path_ids)
 
@@ -1155,17 +1124,16 @@ class CompileManager:
     def _pre_existing_infinity_valid(self, p: list[int], u_or_v: str) -> bool:
         """Determine if pre-existing infinity is valid or establish clashes."""
         clashes = set()
-        p_coords = [self.mgraph.graph.nodes[c]["coords"] for c in p]
         for i in self.mgraph_u_ids if u_or_v == "u" else set([p[-1], *self.mgraph_v_ids]):
             if i in self.mgraph.infinity_coords:
                 try:
-                    p_coords_to_test = set(p_coords[1:] if u_or_v == "u" else p_coords[:-1])
+                    p_coords_set = self.p_coords_no_u if u_or_v == "u" else self.p_coords_no_v
                     infinity_coords_set = set(
                         self.mgraph.infinity_coords[i]
                         if u_or_v == "u"
                         else self.mgraph.infinity_coords[p[-1]]
                     )
-                    new_clashes = p_coords_to_test & infinity_coords_set
+                    new_clashes = p_coords_set & infinity_coords_set
                     if len(new_clashes) == 0:
                         if u_or_v == "u":
                             self.u_infinity_p = [-1]
@@ -1191,25 +1159,24 @@ class CompileManager:
             return
 
         # Exhaust u_twins in path unless edge is cross
-        p_coords: set[StandardCoord] = {self.mgraph.graph.nodes[i]["coords"] for i in p[1:]}
         if self.u_infinity_p != [-1]:
-            forbidden_coords = p_coords | self.mgraph.get_flat_infinity_coords(
+            forbid_coords = self.p_coords_no_u | self.mgraph.get_flat_infinity_coords(
                 skip_ids=tuple([self.mgraph_u_ids])
             )
 
             for idx, i in enumerate(p[1:-1]):
-                if self.mgraph.graph[p[idx]][i]["e_type"] == "HADAMARD":
+                if self.mgraph.g[p[idx]][i]["e_type"] == "HADAMARD":
                     break
-                if self.mgraph.graph.nodes[i]["zx_block"].zx_type == self.u_zx_type:
+                if self.mgraph.g.nodes[i]["zx_block"].zx_type == self.u_zx_type:
                     if i not in self.u_twins:
                         self.u_twins.append(i)
 
                         if self.is_cross_edge:
-                            self.u_infinity_p = get_infinity_path(
+                            self.u_infinity_p = get_infinity_p(
                                 self.mgraph,
                                 self.mgraph.infinity_subgraph,
                                 mgraph_u_ids=[i],
-                                forbidden_coords=forbidden_coords,
+                                forbid_coords=forbid_coords,
                                 top_infinity=False if self.u in self.inputs else True,
                             )
                             if self.u_infinity_p != []:
@@ -1218,9 +1185,9 @@ class CompileManager:
         # Add v_twins for rest of path
         if self.v_infinity_p != [-1]:
             for idx, i in enumerate(p[1:-1][::-1]):
-                if self.mgraph.graph[p[::-1][idx]][i]["e_type"] == "HADAMARD":
+                if self.mgraph.g[p[::-1][idx]][i]["e_type"] == "HADAMARD":
                     break
-                if self.mgraph.graph.nodes[i]["zx_block"].zx_type == self.v_zx_type:
+                if self.mgraph.g.nodes[i]["zx_block"].zx_type == self.v_zx_type:
                     if p.index(i) > p.index(self.u_twins[-1]):
                         self.v_twins.append(i)
 
@@ -1228,15 +1195,14 @@ class CompileManager:
         """Check if any open cubes need twins."""
         if self.is_cross_edge and self.is_hadamard:
             # Get all infinity coords currently in place
-            forbidden_coords = self.mgraph.get_flat_infinity_coords()
-
+            forbid_coords = self.mgraph.get_flat_infinity_coords()
             pending = self.pending[self.u]
             if pending is not None and pending > 1:
-                second_infinity = get_infinity_path(
+                second_infinity = get_infinity_p(
                     self.mgraph,
                     self.mgraph.infinity_subgraph,
                     self.mgraph_u_ids,
-                    forbidden_coords=forbidden_coords,
+                    forbid_coords=forbid_coords,
                     top_infinity=False if self.u in self.inputs else True,
                 )
                 if second_infinity == []:
@@ -1251,7 +1217,7 @@ class CompileManager:
         valid_twin_ids = self.mgraph.get_ids_by_type(self.u_zx_block.zx_type)
 
         # Get list of infinity coords and remove coords of current
-        forbidden_coords_for_twin = (
+        forbid_coords_for_twin = (
             self.mgraph.get_flat_infinity_coords(skip_ids=self.mgraph_u_ids)
             | self.mgraph.taken_coords
         )
@@ -1266,54 +1232,48 @@ class CompileManager:
                 target_zx_type=self.u_zx_type,
                 cutoff=d,
                 node_coords=nx.get_node_attributes(self.mgraph.infinity_subgraph, "coords"),
-                forbidden_coords=forbidden_coords_for_twin,
+                forbid_coords=forbid_coords_for_twin,
                 hdm=False,
             )
             valid_twin_paths = {k: v for k, v in paths.items() if v[-1] in valid_twin_ids}
 
             # Examine each valid paths for clashes
-            twin_created, twin_infinity_path_ids = (False, [])
+            twin_created, twin_infinity_p = (False, [])
             for twin_p in valid_twin_paths.values():
                 # Add path to forbidden coords
-                forbidden_coords = forbidden_coords_for_twin | {
-                    self.mgraph.graph.nodes[i]["coords"] for i in twin_p[:-1]
-                }
+                forbid_coords = forbid_coords_for_twin | self.mgraph.get_p_coords(twin_p[:-1])
 
                 # Find an infinity path for tentative target
                 last_p = []
                 while True:
-                    twin_infinity_path_ids = get_infinity_path(
+                    twin_infinity_p = get_infinity_p(
                         self.mgraph,
                         self.mgraph.infinity_subgraph,
                         mgraph_u_ids=[twin_p[-1]],
-                        forbidden_coords=forbidden_coords,
+                        forbid_coords=forbid_coords,
                         top_infinity=False if self.u in self.inputs else True,
                     )
 
-                    if twin_infinity_path_ids in ([], last_p):
+                    if twin_infinity_p in ([], last_p):
                         break
-                    last_p = twin_infinity_path_ids
+                    last_p = twin_infinity_p
 
                     # Check for overlaps with other infinity paths
                     new_clashes = self.mgraph.check_clash_infinity_coords(
-                        twin_infinity_path_ids, u_ids=self.mgraph_u_ids
+                        twin_infinity_p, u_ids=self.mgraph_u_ids
                     )
 
                     # Update forbidden coords if path clashes exist
                     if new_clashes:
-                        forbidden_coords.update(new_clashes)
+                        forbid_coords.update(new_clashes)
                     else:
                         # Checkfor second infinity
-                        second_infinity = get_infinity_path(
+                        second_infinity = get_infinity_p(
                             self.mgraph,
                             self.mgraph.infinity_subgraph,
                             mgraph_u_ids=[twin_p[-1]],
-                            forbidden_coords=(
-                                forbidden_coords
-                                | {
-                                    self.mgraph.graph.nodes[i]["coords"]
-                                    for i in twin_infinity_path_ids[1:]
-                                }
+                            forbid_coords=(
+                                forbid_coords | self.mgraph.get_p_coords(twin_infinity_p[1:])
                             ),
                             top_infinity=False if self.u in self.inputs else True,
                         )
@@ -1323,17 +1283,17 @@ class CompileManager:
                         # Accept if we make it all the way here
                         for c, idx in enumerate(twin_p):
                             if idx != twin_p[0]:
-                                self.mgraph.graph.edges[twin_p[c - 1], twin_p[c]]["taken"] = True
+                                self.mgraph.g.edges[twin_p[c - 1], twin_p[c]]["taken"] = True
                             self.mgraph.update_node(idx, taken=True)
                             self.mgraph.add_to_taken(idx)
-                            x, y, z = self.mgraph.graph.nodes[idx]["coords"]
-                            self.mgraph.remove_by_coords((x, y, z), skip_ids=set([idx]))
+                            x, y, z = self.mgraph.g.nodes[idx]["coords"]
+                            self.mgraph.rm_by_coords((x, y, z), skip_ids=set([idx]))
                         self.zx_to_mgraph_ids[self.u].append(twin_p[-1])
                         self.mgraph_to_zx_ids[twin_p[-1]] = self.u
-                        self.mgraph.graph.nodes[twin_p[-1]]["zx_id"] = self.u
-                        self.mgraph.infinity_coords[self.mgraph_u_ids[0]] = [
-                            self.mgraph.graph.nodes[i]["coords"] for i in twin_infinity_path_ids
-                        ]
+                        self.mgraph.g.nodes[twin_p[-1]]["zx_id"] = self.u
+                        self.mgraph.infinity_coords[self.mgraph_u_ids[0]] = (
+                            self.mgraph.get_p_coords(twin_infinity_p)
+                        )
                         twin_created = True
                         break
 
@@ -1352,38 +1312,6 @@ class CompileManager:
         )
         self.mgraph.update_infinity_subgraph()
 
-    def _get_first_id(self):
-        """Define the ID to use as source for traversing the input ZX graph."""
-        self.first_id, self.all_first_ids = pick_first_id(
-            self.base_graph,
-            self._kwargs["first_id_strategy"],
-            self.qubits,
-            self.rows,
-            self.inputs,
-            s_gates=self.s_gates,
-            t_gates=self.t_gates,
-            override_first_id=self._kwargs["first_cube"][0],
-        )
-        logger.info("│   └── 1st ID/IDs: %s, %s.", self.first_id, self.all_first_ids)
-
-    def _get_first_kind(self):
-        """Define the kind to use as kind for the first block."""
-        self.first_kind, self.all_first_kinds = pick_first_kind(
-            self.base_graph,
-            self.all_first_ids,
-            override_first_kind=self._kwargs["first_cube"][1],
-        )
-        logger.info("│   └── 1st kind/kinds: %s, %s.", self.first_kind, self.all_first_kinds)
-
-    def _get_first_coords(self):
-        """Define the coordinates for the first placement."""
-        self.first_coords = (
-            0 if self.mgraph.bounds.x <= 1 else self.mgraph.bounds.x // 2,
-            0 if self.mgraph.bounds.y <= 1 else self.mgraph.bounds.y // 2,
-            1,
-        )
-        logger.info("│   └── 1st coords: %s.", self.first_coords)
-
 
 #######
 # AUX #
@@ -1393,12 +1321,8 @@ class CandidatePath:
     """A path between the cubes corresponding to two nodes/spiders in the input ZX graph."""
 
     path: list[int] = field(compare=False)
-    u_infinity_p: list[StandardCoord] = field(compare=False)
-    v_infinity_p: list[StandardCoord] = field(compare=False)
     u_meta: dict[str, int] = field(compare=False)
     v_meta: dict[str, int] = field(compare=False)
-    u_twins: list[int] = field(compare=False)
-    v_twins: list[int] = field(compare=False)
     infinity_replacements: dict[int, list[StandardCoord]] = field(compare=False)
     weights: list[int | float] = field(compare=False)
     value: float = field(init=False, compare=True)
@@ -1408,7 +1332,7 @@ class CandidatePath:
         path_len_penalty = (len(self.path) - 1) * self.weights[0]
 
         # Discount length of infinity path
-        infinity_path_len_penalty = len(self.v_infinity_p) * -0.1
+        infinity_path_len_penalty = len(self.v_meta["infinity_p"]) * -0.1
 
         # Nudge up/side/downwards depending on row difference
         z_push = 0

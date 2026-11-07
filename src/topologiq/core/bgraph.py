@@ -75,7 +75,7 @@ class BlockGraph:
         """Extract the BGRAPH from the MGRAPH."""
 
         # Extract MGRAPH subgraph with completed spiders/blocks and corresponding edges
-        frozen_bgraph = self.mgraph.graph.subgraph(self.mgraph.taken_ids)
+        frozen_bgraph = self.mgraph.g.subgraph(self.mgraph.taken_ids)
         unfrozen_bgraph = nx.Graph(frozen_bgraph)
 
         # Remove superflous edges
@@ -85,9 +85,9 @@ class BlockGraph:
 
         # Convert into a BGRAPH using the original ZX ids
         taken_edges = [
-            (u, v) for u, v, taken in self.mgraph.graph.edges(data="taken") if taken is True
+            (u, v) for u, v, taken in self.mgraph.g.edges(data="taken") if taken is True
         ]
-        self.bgraph = self.mgraph.graph.edge_subgraph(taken_edges)
+        self.bgraph = self.mgraph.g.edge_subgraph(taken_edges)
 
         # Infer pipe kinds
         for u, v in self.bgraph.edges:

@@ -52,7 +52,7 @@ class MetaGraph:
         logger.info("├── %s-by-%s patches, by-%s rounds.", num_patch_x, num_patch_y, num_patch_z)
 
         # Internalise state for facilitated access
-        self.graph = nx.Graph()
+        self.g = nx.Graph()
         self.bounds = GraphBounds(x=num_patch_x - 1, y=num_patch_y - 1, z=num_patch_z)
         self.src_coords: StandardCoord = (0, 0, 0)
 
@@ -72,7 +72,7 @@ class MetaGraph:
             "z": set(),
         }
         self.max_id, self.nxt_id, self.max_z = (0, 0, 0)
-        self.nodes_by_coords: dict[tuple[StandardCoord, set[int]]] = {}
+        self.block_coords: dict[tuple[StandardCoord, set[int]]] = {}
         self.simple_edges: set[tuple[int, int]] = set()
         self.infinity_coords: dict[int, list[StandardCoord]] = {}
         self.infinity_ids_top: set[int] = set()
@@ -98,7 +98,7 @@ class MetaGraph:
         _, self.duration = datetime_manager(t_1=self.t_1)
 
         # Update user
-        logger.info("├── %s.", self.graph)
+        logger.info("├── %s.", self.g)
         logger.info("└─ %ss.\n", self.duration)
 
     def node_maker(self):
@@ -120,13 +120,13 @@ class MetaGraph:
                 x, y, z = coords.tolist()
 
                 # Add to trackers
-                if (x, y, z) in self.nodes_by_coords:
-                    self.nodes_by_coords[(x, y, z)].add(self.nxt_id)
+                if (x, y, z) in self.block_coords:
+                    self.block_coords[(x, y, z)].add(self.nxt_id)
                 else:
-                    self.nodes_by_coords[(x, y, z)] = set([self.nxt_id])
+                    self.block_coords[(x, y, z)] = set([self.nxt_id])
 
                 # Add node at coordinates
-                self.graph.add_node(
+                self.g.add_node(
                     self.nxt_id,
                     zx_id=None,
                     zx_block=zx_block,
@@ -134,8 +134,8 @@ class MetaGraph:
                     taken=False,
                 )
                 self.nxt_id += 1
-        self.max_id = max(self.graph.nodes)
-        self.max_z = self.graph.nodes[self.max_id]["coords"][2]
+        self.max_id = max(self.g.nodes)
+        self.max_z = self.g.nodes[self.max_id]["coords"][2]
 
     def edge_maker(self, connect_id: int | None = None):
         """Connect nodes in graph where connections are possible.
@@ -145,11 +145,11 @@ class MetaGraph:
 
         """
         if connect_id is not None:
-            u_block = self.graph.nodes[connect_id]["zx_block"]
-            u_coords = self.graph.nodes[connect_id]["coords"]
+            u_block = self.g.nodes[connect_id]["zx_block"]
+            u_coords = self.g.nodes[connect_id]["coords"]
             self.connect_to_adjacent(connect_id, u_block, u_coords)
         else:
-            for u, attrs in self.graph.nodes(data=True):
+            for u, attrs in self.g.nodes(data=True):
                 u_block = attrs["zx_block"]
                 u_coords = attrs["coords"]
                 self.connect_to_adjacent(u, u_block, u_coords)
@@ -167,7 +167,7 @@ class MetaGraph:
             (x, y, inf_z) for x in range(0, self.bounds.x + 1) for y in range(0, self.bounds.y + 1)
         }
         self.infinity_ids_top: set[int] = {
-            i for coords in infinity for i in self.nodes_by_coords[coords]
+            i for coords in infinity for i in self.block_coords[coords]
         }
 
         # Build set containing all cubes at max Z coord
@@ -175,12 +175,12 @@ class MetaGraph:
             (x, y, 0) for x in range(0, self.bounds.x + 1) for y in range(0, self.bounds.y + 1)
         }
         self.infinity_ids_bottom: set[int] = {
-            i for coords in infinity for i in self.nodes_by_coords[coords]
+            i for coords in infinity for i in self.block_coords[coords]
         }
 
     def create_expansion_template(self):
         """Create a copy of the original MGRAPH."""
-        self.expansion_template = self.graph.copy()
+        self.expansion_template = self.g.copy()
         self.expansion_template_height = self.bounds.z
 
     def expand_mgraph(self):
@@ -190,7 +190,7 @@ class MetaGraph:
 
         # Relabel IDs to avoid conflicts with primary MGRAPH
         self.nxt_id = self.max_id + 1
-        relabel_map = {i: self.nxt_id + c for c, i in enumerate(self.graph.nodes)}
+        relabel_map = {i: self.nxt_id + c for c, i in enumerate(self.g.nodes)}
         expansion_mgraph = nx.relabel_nodes(expansion_mgraph, relabel_map)
         self.max_id = max(expansion_mgraph.nodes)
 
@@ -204,21 +204,21 @@ class MetaGraph:
                 self.bottom_ids.add(i)
 
             # Add to coords trackers
-            if (x, y, z + self.bounds.z) in self.nodes_by_coords:
-                self.nodes_by_coords[(x, y, z + self.bounds.z)].add(i)
+            if (x, y, z + self.bounds.z) in self.block_coords:
+                self.block_coords[(x, y, z + self.bounds.z)].add(i)
             else:
-                self.nodes_by_coords[(x, y, z + self.bounds.z)] = set([i])
+                self.block_coords[(x, y, z + self.bounds.z)] = set([i])
 
             # Reposition
             expansion_mgraph.nodes[i]["coords"] = (x, y, z + self.bounds.z)
 
         # Join expansion template into primary MGRAPH
-        self.graph = nx.compose(self.graph, expansion_mgraph)
+        self.g = nx.compose(self.g, expansion_mgraph)
 
         # Connect top of original MGRAPH with bottom of expansion MGRAPG
         for i in self.top_ids:
-            u_block = self.graph.nodes[i]["zx_block"]
-            u_coords = self.graph.nodes[i]["coords"]
+            u_block = self.g.nodes[i]["zx_block"]
+            u_coords = self.g.nodes[i]["coords"]
             self.connect_to_adjacent(i, u_block, u_coords, only_up=True)
 
         # Update the upper bound on Z-axis
@@ -230,9 +230,7 @@ class MetaGraph:
 
     def update_simple_edges(self):
         """Get a list of edge pairs containing no Hadamard edges."""
-        self.simple_edges = {
-            (u, v) for u, v, ty in self.graph.edges(data="e_type") if ty == "SIMPLE"
-        }
+        self.simple_edges = {(u, v) for u, v, ty in self.g.edges(data="e_type") if ty == "SIMPLE"}
 
     def update_primary_subgraph(
         self,
@@ -243,7 +241,7 @@ class MetaGraph:
     ):
         """Reduce search space to an applicable MGRAPH subgraph."""
         # Remove taken IDs from IDs to subgraph from
-        subgraph_ids = self.graph.nodes - self.taken_ids
+        subgraph_ids = self.g.nodes - self.taken_ids
 
         # Remove source and target if applicable
         if u is not None:
@@ -252,7 +250,7 @@ class MetaGraph:
             [subgraph_ids.add(i) for i in zx_to_mgraph_ids[v]]
 
         # Get a subgraph without the removed IDs
-        first_subgraph = self.graph.subgraph(subgraph_ids)
+        first_subgraph = self.g.subgraph(subgraph_ids)
 
         # Return in full if edge is Hadamard
         if include_hadamards:
@@ -264,7 +262,7 @@ class MetaGraph:
 
     def update_infinity_subgraph(self):
         """Update the subgraph used to search for infinity paths."""
-        self.infinity_subgraph = nx.Graph(self.graph.edge_subgraph([e for e in self.simple_edges]))
+        self.infinity_subgraph = nx.Graph(self.g.edge_subgraph([e for e in self.simple_edges]))
 
     def connect_to_adjacent(
         self, u: int, u_block: ZXBlock, u_coords: StandardCoord, only_up: bool = False
@@ -303,14 +301,14 @@ class MetaGraph:
             nxt_kinds_w_hadamard = [b.kind for b in nxt_blocks_w_hadamard]
 
             # Skip connectivity check if adjacent coordinate is not in graph
-            if v_coords not in self.nodes_by_coords:
+            if v_coords not in self.block_coords:
                 continue
 
             # Check connectivity vis-a-vis all neighbours in adjacent coordinate
-            tentative_v_ids = self.nodes_by_coords[v_coords]
+            tentative_v_ids = self.block_coords[v_coords]
             for v in tentative_v_ids:
                 # Get block
-                v_block = self.graph.nodes(data="zx_block")[v]
+                v_block = self.g.nodes(data="zx_block")[v]
 
                 # Skip boundary-boundary edges
                 if u_block.zx_type == "O" and v_block.zx_type == "O":
@@ -322,7 +320,7 @@ class MetaGraph:
 
                 # Check if connection is possible without Hadamard
                 if can_connect:
-                    self.graph.add_edge(
+                    self.g.add_edge(
                         u,
                         v,
                         e_type="SIMPLE",
@@ -334,7 +332,7 @@ class MetaGraph:
 
                 # Check if connection is possible with Hadamard
                 if u_block.zx_type != "O" and can_connect_w_hadamard:
-                    self.graph.add_edge(
+                    self.g.add_edge(
                         u,
                         v,
                         e_type="HADAMARD",
@@ -347,7 +345,7 @@ class MetaGraph:
         # Update simple edges to consider new connections
         self.update_simple_edges()
 
-    def remove_by_coords(
+    def rm_by_coords(
         self,
         coords: StandardCoord,
         skip_ids: set[int] = set(),
@@ -362,9 +360,9 @@ class MetaGraph:
             rm_below (optional): Number of time steps below coords to clear of blocks.
 
         """
-        for i in self.nodes_by_coords[coords] - skip_ids:
-            self.graph.remove_node(i)
-            self.nodes_by_coords[coords].discard(i)
+        for i in self.block_coords[coords] - skip_ids:
+            self.g.remove_node(i)
+            self.block_coords[coords].discard(i)
             if i in self.infinity_ids_top:
                 self.infinity_ids_top.discard(i)
             if i in self.infinity_ids_bottom:
@@ -373,8 +371,8 @@ class MetaGraph:
         if rm_below > 0:
             x, y, z = coords
             for i in range(1, rm_below):
-                if (x, y, z - i) in self.nodes_by_coords:
-                    self.remove_by_coords((x, y, z - i))
+                if (x, y, z - i) in self.block_coords:
+                    self.rm_by_coords((x, y, z - i))
 
     def add_by_coords(
         self,
@@ -398,24 +396,24 @@ class MetaGraph:
 
         # Remove nodes at coords if applicable
         if remove_current:
-            self.remove_by_coords(coords=coords)
+            self.rm_by_coords(coords=coords)
 
         # Determine new ID if not given
         if add_id is None:
-            add_id = max(self.graph.nodes) + 1
+            add_id = max(self.g.nodes) + 1
 
         # Add node at coordinates
-        self.graph.add_node(
+        self.g.add_node(
             add_id,
             zx_id=None,
             zx_block=new_block,
             coords=coords,
             taken=False,
         )
-        if coords in self.nodes_by_coords:
-            self.nodes_by_coords[coords].add(add_id)
+        if coords in self.block_coords:
+            self.block_coords[coords].add(add_id)
         else:
-            self.nodes_by_coords[coords] = set([add_id])
+            self.block_coords[coords] = set([add_id])
 
         # Connect node to MGRAPH
         self.edge_maker(connect_id=add_id)
@@ -423,26 +421,26 @@ class MetaGraph:
     def check_coords_taken(self, coords: StandardCoord) -> bool:
         """Check if a given coordinate has any taken block."""
         for i in self.get_ids_by_coords(coords):
-            if self.graph.nodes[i]["taken"] is True:
+            if self.g.nodes[i]["taken"] is True:
                 return True
         return False
 
     def graph_prune(self):
         """Identify and prune graph of any disconnected subgraphs."""
         # Determine if all nodes are connected
-        is_connected = nx.is_connected(self.graph)
+        is_connected = nx.is_connected(self.g)
 
         # Prune disconnected subgraphs if graph is not fully connected
         if not is_connected:
-            connected_components = nx.connected_components(self.graph)
+            connected_components = nx.connected_components(self.g)
             sorted_components = sorted(connected_components, key=len, reverse=True)
             for component in sorted_components:
                 chosen_component = component
                 if 0 in component:
                     break
-            for v in self.graph:
+            for v in self.g:
                 if v not in chosen_component:
-                    self.graph.remove_node(v)
+                    self.g.remove_node(v)
 
     def get_ids_by_coords(self, coords: StandardCoord) -> list[int]:
         """Get IDs of all blocks at a given coord.
@@ -451,7 +449,7 @@ class MetaGraph:
             coords: The coordinates to look at.
 
         """
-        return {i for i, c in self.graph.nodes(data="coords") if c == coords}
+        return {i for i, c in self.g.nodes(data="coords") if c == coords}
 
     def get_ids_by_type(self, target_type: str, remove_taken: bool = True):
         """Get a subgraph of the MGRAPH based on node ZX type.
@@ -469,11 +467,11 @@ class MetaGraph:
         # Get list of applicable IDs
         if target_type in ["X", "Z"]:
             applicable_ids = {
-                i for i, b in self.graph.nodes(data="zx_block") if b.zx_type == target_type
+                i for i, b in self.g.nodes(data="zx_block") if b.zx_type == target_type
             }
         else:
             applicable_ids = {
-                i for i, b in self.graph.nodes(data="zx_block") if b.zx_type in ["X", "Z"]
+                i for i, b in self.g.nodes(data="zx_block") if b.zx_type in ["X", "Z"]
             }
 
         # Remove any taken IDs if applicable
@@ -481,9 +479,18 @@ class MetaGraph:
             applicable_ids = applicable_ids - self.taken_ids
         return applicable_ids
 
-    def get_block_coords(self, ids: list[int]):
-        """Get the coordinates of an arbitrary number of arbitrary node IDs."""
-        return {k: self.graph.nodes[k]["coords"] for k in ids}
+    def get_block_coords(self, p: list[int]):
+        """Get the individual coordinates of arbitrary node IDs."""
+        return {k: self.g.nodes[k]["coords"] for k in p}
+
+    def get_p_coords(self, ids: list[int]) -> set[int]:
+        """Get the coordinates along an arbitrary path."""
+        return {self.g.nodes[k]["coords"] for k in ids}
+
+    def get_p_coords_trims(self, ids: list[int]) -> tuple[list[int], set[int], set[int]]:
+        """Get the coordinates along an arbitrary path."""
+        p_coords = [self.g.nodes[k]["coords"] for k in ids]
+        return set(p_coords), set(p_coords[1:]), set(p_coords[:-1])
 
     def update_node(
         self,
@@ -496,15 +503,15 @@ class MetaGraph:
         """Update the completion attributes of an arbitrary node."""
         # Adjust taken status
         if taken is not None:
-            self.graph.nodes[i]["taken"] = taken
+            self.g.nodes[i]["taken"] = taken
 
         # Sync ID with `zx_in`
         if zx_id is not None:
-            self.graph.nodes[i]["zx_id"] = zx_id
+            self.g.nodes[i]["zx_id"] = zx_id
 
         if rm_others_at_coords is True:
-            self.remove_by_coords(
-                self.graph.nodes[i]["coords"],
+            self.rm_by_coords(
+                self.g.nodes[i]["coords"],
                 skip_ids=set([i]),
                 rm_below=rm_below,
             )
@@ -515,7 +522,7 @@ class MetaGraph:
         self.taken_ids.add(i)
 
         # Extract coordinates of corresponding node
-        x, y, z = self.graph.nodes[i]["coords"]
+        x, y, z = self.g.nodes[i]["coords"]
 
         # Add coordinates to taken trackers
         self.taken_coords.add((x, y, z))
@@ -525,7 +532,7 @@ class MetaGraph:
 
     def add_to_infinity_coords(self, i, infinity_path_ids: list[int]):
         """Add or replace infinity path for an arbitrary node."""
-        self.infinity_coords[i] = [self.graph.nodes[i]["coords"] for i in infinity_path_ids]
+        self.infinity_coords[i] = [self.g.nodes[i]["coords"] for i in infinity_path_ids]
 
     def purge_infinity_coords(self, rm_ids: set[int]):
         """Remove infinity paths no longer needed."""
@@ -546,7 +553,7 @@ class MetaGraph:
     ) -> set[StandardCoord] | set:
         """Check if an arbitrary path clashes against any path in infinity paths."""
         # Get path coords
-        p_coords = {self.graph.nodes[i]["coords"] for i in p}
+        p_coords = {self.g.nodes[i]["coords"] for i in p}
 
         # Exclude applicable nodes
         skip_ids = []
@@ -570,15 +577,15 @@ class MetaGraph:
         # Add to u_twins or v_twins iteratively until indexes overlap
         u_twins, v_twins = ([p[0]], [p[-1]])
         for idx, i in enumerate(p[1:-1]):
-            if self.graph[p[idx]][i]["e_type"] == "HADAMARD":
+            if self.g[p[idx]][i]["e_type"] == "HADAMARD":
                 break
-            if self.graph.nodes[i]["zx_block"].zx_type == u_type:
+            if self.g.nodes[i]["zx_block"].zx_type == u_type:
                 if i not in u_twins:
                     u_twins.append(i)
         for idx, i in enumerate(p[1:-1][::-1]):
-            if self.graph[p[::-1][idx]][i]["e_type"] == "HADAMARD":
+            if self.g[p[::-1][idx]][i]["e_type"] == "HADAMARD":
                 break
-            if self.graph.nodes[i]["zx_block"].zx_type == v_type:
+            if self.g.nodes[i]["zx_block"].zx_type == v_type:
                 if p.index(i) > p.index(u_twins[-1]):
                     v_twins.append(i)
 
@@ -594,7 +601,7 @@ class MetaGraph:
         """
 
         # Get positions
-        node_xyz = np.array([self.graph.nodes[v]["coords"] for v in sorted(self.graph)])
+        node_xyz = np.array([self.g.nodes[v]["coords"] for v in sorted(self.g)])
 
         # Determine bounding dimensions
         max_x, max_y, max_z = node_xyz.max(axis=0).astype(int) + 1
@@ -631,10 +638,10 @@ class MetaGraph:
         segments = np.array(
             [
                 [
-                    np.array(self.graph.nodes[u]["coords"]) + 0.5,
-                    np.array(self.graph.nodes[v]["coords"]) + 0.5,
+                    np.array(self.g.nodes[u]["coords"]) + 0.5,
+                    np.array(self.g.nodes[v]["coords"]) + 0.5,
                 ]
-                for u, v in self.graph.edges()
+                for u, v in self.g.edges()
             ]
         )
 
