@@ -9,8 +9,6 @@ Usage:
 """
 
 import logging
-from dataclasses import dataclass, field
-from fractions import Fraction
 from itertools import chain
 from pathlib import Path
 
@@ -18,13 +16,25 @@ import networkx as nx
 
 from topologiq.core.bgraph import BlockGraph
 from topologiq.core.blocks import ZXBlockRegistry
+from topologiq.core.candidate import CandidatePath
 from topologiq.core.dijkstra import multi_source_dijkstra, multi_source_dijkstra_path
 from topologiq.core.first import pick_first_coords, pick_first_id, pick_first_kind
 from topologiq.core.infinity import get_infinity_p, id_conflict_infinity, replace_conflict_infinity
-from topologiq.core.iter import pack_iter_meta
+from topologiq.core.iter import get_edge_meta, get_loop_meta, get_u_meta, get_v_meta, pack_iter_meta
 from topologiq.core.kwargs import check_assemble_kwargs
 from topologiq.core.mgraph import MetaGraph
 from topologiq.core.queue import queue_precalc
+from topologiq.core.trackers import (
+    get_trackers_adjust,
+    get_trackers_bfs,
+    get_trackers_completion,
+    get_trackers_derivative,
+    get_trackers_derivative_empty,
+    get_trackers_foundation,
+    get_trackers_i_o_phases,
+    get_trackers_s_gates,
+    get_trackers_t_gates,
+)
 from topologiq.core.transform import handle_s_spider, handle_t_spider, max_edge_enforce
 from topologiq.input.zx_manager import AugmentedZXGraph
 from topologiq.utils.classes import StandardCoord
@@ -130,7 +140,7 @@ class CompileManager:
         logger.info("├── Placing first block.")
 
         # Edge/iteration meta-params
-        self.is_cross_edge, self.is_hadamard, self.v = (False, False, None)
+        self.is_cross, self.is_hdm, self.v = (False, False, None)
 
         # Inject boundary block if first kind is boundary
         if self.first_kind in ["OOO", "YYO", "TTO"]:
@@ -198,23 +208,23 @@ class CompileManager:
             # Update key characteristics for current iteration
             self.update_iter_meta()
             logger.info("│   ├── %s (%s)->%s (%s).", self.u, self.u_zx_type, self.v, self.v_zx_type)
-            logger.info("│   │   ├── HDM: %s. Cross: %s.", self.is_hadamard, self.is_cross_edge)
+            logger.info("│   │   ├── HDM: %s. Cross: %s.", self.is_hdm, self.is_cross)
 
             # Reduce size of search graph & avoid taken IDs
             self.mgraph.update_primary_subgraph(
-                self.u, self.v, self.zx_to_mgraph_ids, include_hadamards=self.is_hadamard
+                self.u, self.v, self.to_mgraph_ids, include_hadamards=self.is_hdm
             )
             self.mgraph.update_infinity_subgraph()
 
-            if self.is_cross_edge is True:
-                source_needs_twins = self._check_need_source_twins()
+            if self.is_cross is True:
+                source_needs_twins = self._check_need_u_twins()
                 if source_needs_twins is True:
-                    self._create_twin_for_source()
+                    self._create_u_twin()
 
             # Find a winner path
-            while self.winner_path is None:
+            while self.winner_p is None:
                 # Get valid paths at distance
-                if self.is_cross_edge:
+                if self.is_cross:
                     self.get_candidates_cross()
                 else:
                     self.get_candidates_standard()
@@ -243,7 +253,7 @@ class CompileManager:
             _, self.t_iter = datetime_manager(t_1=self.t_1_iter)
 
             # Log & visualise
-            vol = len(self.winner_path.path) - (2 if self.is_cross_edge else 1)
+            vol = len(self.winner_p.path) - (2 if self.is_cross else 1)
             logger.info("│   │   └── Vol: %s. Duration: %s.", vol, self.t_iter)
             if self._kwargs["debug"] > 2:
                 bgraph = self.create_bgraph(is_final_vis=False, verbose=False)
@@ -254,38 +264,28 @@ class CompileManager:
 
     def update_iter_meta(self):
         """Update key characteristics defining behaviour for an arbitrary iteration in the algorithm's main loop."""
-
-        # Hadamard and cross edge flags
-        self.is_hadamard = self.base_graph.edges[self.u, self.v]["e_type"] == "HADAMARD"
-        self.is_cross_edge = (self.u in self.completed_ids and self.v in self.completed_ids) and (
-            (self.u, self.v) not in self.completed_edges
+        # Edge
+        self.is_hdm, self.is_cross, self.winner_p, self.p_coords, self.infinity_replace = (
+            get_edge_meta(self.base_graph, self.u, self.v, self.complete_ids, self.complete_edges)
         )
 
-        # Source info
-        self.mgraph_u_ids = self.zx_to_mgraph_ids[self.u]
-        self.u_zx_block = self.base_graph.nodes[self.u]["zx_block"]
-        self.u_zx_type = self.u_zx_block.zx_type
-
-        # Target info
-        self.mgraph_v_ids = self.zx_to_mgraph_ids[self.v]
-        self.v_zx_block = self.base_graph.nodes[self.v]["zx_block"]
-        self.v_zx_type = self.v_zx_block.zx_type
-        self.valid_target_ids = self.mgraph.get_ids_by_type(self.v_zx_block.zx_type)
-
-        # Path info
-        self.p_coords: set[int] = {}
-
-        # Loop bounds
-        self.d, self.max_d, self.winner_path = (
-            2 if self.v in self.t_patterns else 1,
-            20 if self.is_cross_edge is False else 1,
-            None,
+        # Source
+        self.mgraph_u_ids, self.u_zx_block, self.u_zx_type = get_u_meta(
+            self.base_graph, self.u, self.to_mgraph_ids
         )
+
+        # Target
+        self.mgraph_v_ids, self.v_zx_block, self.v_zx_type, self.valid_target_ids = get_v_meta(
+            self.mgraph, self.base_graph, self.v, self.to_mgraph_ids
+        )
+
+        # Loop
+        self.d, self.max_d = get_loop_meta(self.v, self.t_pats, self.is_cross)
 
     def get_candidates_standard(self):
         """Identify the valid paths for a single iteration of a standard edge."""
         # Reset valid paths to clear room for iteration
-        self.valid_paths, self.forbidden_paths = ({}, [])
+        self.valid_paths, self.forbid_paths = ({}, [])
         self.forbid_coords = self.mgraph.get_flat_infinity_coords(skip_ids=tuple(self.mgraph_u_ids))
 
         if self.u_zx_type in ["Y", "T"]:
@@ -308,7 +308,7 @@ class CompileManager:
             cutoff=self.d,
             node_coords=nx.get_node_attributes(self.mgraph.subgraph, "coords"),
             forbid_coords=self.forbid_coords,
-            hdm=self.is_hadamard,
+            hdm=self.is_hdm,
         )
 
         self.valid_paths = {k: v for k, v in paths.items() if v[-1] in self.valid_target_ids}
@@ -343,7 +343,7 @@ class CompileManager:
         cutoff = max(d * 6, cutoff)
 
         # Get shortest path between source and target
-        path_found, self.candidates, self.forbidden_paths = (False, [], [])
+        path_found, self.candidates, self.forbid_paths = (False, [], [])
         for u in self.mgraph_v_ids:
             self.forbid_coords = self.mgraph.get_flat_infinity_coords(
                 skip_ids=tuple([*self.mgraph_u_ids, *self.mgraph_v_ids])
@@ -363,8 +363,8 @@ class CompileManager:
                         cutoff=cutoff,
                         node_coords=nx.get_node_attributes(self.mgraph.subgraph, "coords"),
                         forbid_coords=self.forbid_coords,
-                        forbidden_paths=self.forbidden_paths,
-                        hdm=self.is_hadamard,
+                        forbid_paths=self.forbid_paths,
+                        hdm=self.is_hdm,
                     )
                     self.valid_paths = {p[-1]: p}
                 except nx.NetworkXNoPath:
@@ -403,27 +403,27 @@ class CompileManager:
             self._scan_for_twins(p)
 
             # Check if path respects pre-existing infinity paths
-            if self.check_path_to_infinities(p) is False:
-                self.forbidden_paths.append(p)
+            if self.check_infinity_p(p) is False:
+                self.forbid_paths.append(p)
                 continue
 
             # Check if source keeps or can replace infinity
             if self.check_u_infinity(p) is False:
-                self.forbidden_paths.append(p[:-2])
-                self.forbidden_paths.append(p)
+                self.forbid_paths.append(p[:-2])
+                self.forbid_paths.append(p)
                 continue
 
             # Check if target has enough paths to infinity
             if self.check_v_infinity(p) is False:
-                self.forbidden_paths.append(p)
+                self.forbid_paths.append(p)
                 continue
 
             # Check that path does not clash against infinity paths
             if self.promote_to_candidate(p) is False:
-                self.forbidden_paths.append(p)
+                self.forbid_paths.append(p)
                 continue
 
-    def check_path_to_infinities(self, p: list[int]) -> bool:
+    def check_infinity_p(self, p: list[int]) -> bool:
         """Promote a valid path to candidate if it clears checks against infinity paths."""
         # Check clashes against all infinity paths except infinity paths of source and target
         clashes = self.mgraph.check_clash_infinity_coords(
@@ -432,11 +432,9 @@ class CompileManager:
 
         # Try exchanging outer infinity paths if there are conflicts
         if len(clashes) > 0:
+            skip_ids = set(self.mgraph_u_ids) | set(self.mgraph_v_ids)
             return self.id_replace_conflict_infinity(
-                p,
-                pre_existing_clashes=clashes,
-                skip_ids=set(self.mgraph_u_ids) | set(self.mgraph_v_ids),
-                include_alt_path=False,
+                p, clashes=clashes, skip_ids=skip_ids, include_alt_path=False
             )
 
         return True
@@ -474,17 +472,14 @@ class CompileManager:
                 self.mgraph,
                 self.mgraph.infinity_subgraph,
                 mgraph_u_ids=(
-                    [*self.mgraph_v_ids, *self.v_twins] if self.is_cross_edge is True else [p[-1]]
+                    [*self.mgraph_v_ids, *self.v_twins] if self.is_cross is True else [p[-1]]
                 ),
                 forbid_coords=forbid_coords,
                 top_infinity=(
                     False
                     if (
                         self.v in self.inputs
-                        or (
-                            self.v in self.t_patterns
-                            and self.mgraph.g.nodes[p[-1]]["coords"][-1] != 0
-                        )
+                        or (self.v in self.t_pats and self.mgraph.g.nodes[p[-1]]["coords"][-1] != 0)
                     )
                     else True
                 ),
@@ -524,11 +519,11 @@ class CompileManager:
                         skip_ids=tuple([i])
                     )
                     if len(i_clashes) > 0:
-                        i_zx = self.mgraph_to_zx_ids[i]
+                        i_zx = self.to_zx_ids[i]
                         alt_p = get_infinity_p(
                             self.mgraph,
                             self.mgraph.infinity_subgraph,
-                            mgraph_u_ids=self.zx_to_mgraph_ids[i_zx],
+                            mgraph_u_ids=self.to_mgraph_ids[i_zx],
                             forbid_coords=(
                                 forbid_coords
                                 | new_clashes
@@ -544,17 +539,17 @@ class CompileManager:
                             break
 
                         if alt_p != []:
-                            self.infinity_replacements[i] = alt_p
+                            self.infinity_replace[i] = alt_p
                             return True
                         else:
                             forbid_coords.update(new_clashes)
 
             else:
                 # Check standard edges for second infinity
-                if self.is_cross_edge is False or self.v in self.t_patterns:
+                if self.is_cross is False or self.v in self.t_pats:
                     v_infinity_p_coords = self.mgraph.get_p_coords(self.v_infinity_p[1:])
                     extra_infinity_p = []
-                    if self.is_cross_edge is False:
+                    if self.is_cross is False:
                         extra_infinity_p = get_infinity_p(
                             self.mgraph,
                             self.mgraph.infinity_subgraph,
@@ -564,7 +559,7 @@ class CompileManager:
                         )
 
                     # Accept if we make it all the way here
-                    if self.v in self.t_patterns:
+                    if self.v in self.t_pats:
                         extra_infinity_p = get_infinity_p(
                             self.mgraph,
                             self.mgraph.infinity_subgraph,
@@ -597,7 +592,7 @@ class CompileManager:
             new_clashes = self.p_coords_no_u.copy()
             skip_ids = (
                 tuple([*self.mgraph_u_ids, *self.v_twins])
-                if self.is_cross_edge
+                if self.is_cross
                 else tuple(self.mgraph_u_ids)
             )
             self.forbid_coords = self.p_coords_no_u | self.mgraph.get_flat_infinity_coords(
@@ -636,7 +631,7 @@ class CompileManager:
     def promote_to_candidate(self, p: list[int]):
         """Promote a valid path to candidate if it clears checks against infinity paths."""
         if self.v_zx_type in ["O", "T", "XZ", "Y"] or self.v_infinity_p is not None:
-            select_zx_trackers = (self.types, self.qubits, self.rows, self.t_patterns)
+            select_zx_trackers = (self.types, self.qubits, self.rows, self.t_pats)
             u_pack = (self.u, self.u_infinity_p, self.u_twins)
             v_pack = (self.v, self.v_infinity_p, self.v_twins)
             u_meta, v_meta = pack_iter_meta(self.mgraph, p, u_pack, v_pack, select_zx_trackers)
@@ -645,10 +640,10 @@ class CompileManager:
                 path=p,
                 u_meta=u_meta,
                 v_meta=v_meta,
-                infinity_replacements=self.infinity_replacements,
+                infinity_replace=self.infinity_replace,
                 weights=[self._kwargs["path_len_weight"]],
             )
-            self.infinity_replacements = {}
+            self.infinity_replace = {}
             self.candidates.append(candidate_path)
             return True
 
@@ -658,9 +653,9 @@ class CompileManager:
     def pick_winner(self):
         """Pick a winner from the primary list of candidate paths."""
         if self.candidates:
-            self.winner_path = max(self.candidates)
-            if len(self.winner_path.infinity_replacements) > 0:
-                for i, p in self.winner_path.infinity_replacements.items():
+            self.winner_p = max(self.candidates)
+            if len(self.winner_p.infinity_replace) > 0:
+                for i, p in self.winner_p.infinity_replace.items():
                     self.mgraph.infinity_coords[i] = [self.mgraph.g.nodes[i]["coords"] for i in p]
             return True
         return False
@@ -669,40 +664,40 @@ class CompileManager:
         """Add winner path to MGRAPH."""
         # Update base ZX graph nodes
         self.update_base_graph(u=self.u)
-        self.winner_paths[(self.u, self.v)] = self.winner_path
+        self.winner_paths[(self.u, self.v)] = self.winner_p
 
         # Update MGRAPH
-        if self.winner_path.u_meta["infinity_p"] != [-1]:
-            base_twin_id = self.zx_to_mgraph_ids[self.u][0]
-            self.mgraph.add_to_infinity_coords(base_twin_id, self.winner_path.u_meta["infinity_p"])
-        if self.winner_path.v_meta["infinity_p"] != [-1]:
-            if self.v in self.zx_to_mgraph_ids:
-                base_twin_id = self.zx_to_mgraph_ids[self.v][0]
+        if self.winner_p.u_meta["infinity_p"] != [-1]:
+            base_twin_id = self.to_mgraph_ids[self.u][0]
+            self.mgraph.add_to_infinity_coords(base_twin_id, self.winner_p.u_meta["infinity_p"])
+        if self.winner_p.v_meta["infinity_p"] != [-1]:
+            if self.v in self.to_mgraph_ids:
+                base_twin_id = self.to_mgraph_ids[self.v][0]
             else:
                 raise ValueError("self.v not in bgraph_to_mgraph_ids. SHOULD NOT HAVE HAPPENED!")
-            self.mgraph.add_to_infinity_coords(base_twin_id, self.winner_path.v_meta["infinity_p"])
+            self.mgraph.add_to_infinity_coords(base_twin_id, self.winner_p.v_meta["infinity_p"])
 
-        for i in self.winner_path.path:
+        for i in self.winner_p.path:
             # Update tracker for max. taken Z coordinate
             self.max_z = max(self.max_z, self.mgraph.g.nodes(data="coords")[i][-1])
 
             # Reduce number of pending for source node
-            if i == self.winner_path.path[0]:
-                self.mgraph_to_zx_ids[i] = self.u
-                if i not in self.zx_to_mgraph_ids[self.u]:
-                    self.zx_to_mgraph_ids[self.u].append(i)
+            if i == self.winner_p.path[0]:
+                self.to_zx_ids[i] = self.u
+                if i not in self.to_mgraph_ids[self.u]:
+                    self.to_mgraph_ids[self.u].append(i)
 
             # Update all nodes in path for any block that is not the source
             else:
                 # Set edge to prior as taken
-                prev_id = self.winner_path.path[self.winner_path.path.index(i) - 1]
+                prev_id = self.winner_p.path[self.winner_p.path.index(i) - 1]
                 self.mgraph.g.edges[prev_id, i]["taken"] = True
 
                 # Add block/coordinate to taken trackers
                 self.mgraph.add_to_taken(i)
 
                 # Update target node
-                if i == self.winner_path.path[-1]:
+                if i == self.winner_p.path[-1]:
                     # Update MGRAPH node & remove other blocks at coords
                     self.mgraph.update_node(
                         i,
@@ -717,7 +712,7 @@ class CompileManager:
                         if self.v_zx_type in ["O", "Y", "T"]:
                             fulfill_kinds = self.v_zx_block.get_fulfillment_kinds
                         else:
-                            ref_neigh_id = self.winner_path.path[-2]
+                            ref_neigh_id = self.winner_p.path[-2]
                             ref_kind = self.mgraph.g.nodes[ref_neigh_id]["zx_block"].kind
                             fulfill_kinds = [ref_kind[:2] + "*"]
 
@@ -733,27 +728,27 @@ class CompileManager:
     ):
         """Update base ZX graph nodes."""
         # Source
-        for i in u_mgraph_ids if u_mgraph_ids is not None else self.winner_path.u_meta["twins"]:
-            if i not in self.zx_to_mgraph_ids[u]:
-                self.zx_to_mgraph_ids[u].append(i)
-            self.mgraph_to_zx_ids[i] = u
+        for i in u_mgraph_ids if u_mgraph_ids is not None else self.winner_p.u_meta["twins"]:
+            if i not in self.to_mgraph_ids[u]:
+                self.to_mgraph_ids[u].append(i)
+            self.to_zx_ids[i] = u
         if u_pending_adj != 0:
             self.pending[u] += u_pending_adj
 
         # Target
         if self.v is not None:
-            if self.winner_path.v_meta["twins"] is not None:
-                for i in self.winner_path.v_meta["twins"]:
-                    if i not in self.zx_to_mgraph_ids[self.v]:
-                        self.zx_to_mgraph_ids[self.v].append(i)
-                    self.mgraph_to_zx_ids[i] = self.v
+            if self.winner_p.v_meta["twins"] is not None:
+                for i in self.winner_p.v_meta["twins"]:
+                    if i not in self.to_mgraph_ids[self.v]:
+                        self.to_mgraph_ids[self.v].append(i)
+                    self.to_zx_ids[i] = self.v
             self.pending[self.v] -= 1
 
         # IDs to completed set as applicable
-        self.completed_ids.add(u)
+        self.complete_ids.add(u)
         if self.v is not None:
-            self.completed_ids.add(self.v)
-            self.completed_edges.add((u, self.v))
+            self.complete_ids.add(self.v)
+            self.complete_edges.add((u, self.v))
 
     def update_mgraph_node(
         self,
@@ -775,11 +770,8 @@ class CompileManager:
         """Decide whether to continue an iteration of declare failure."""
         if self.d == self.max_d:
             _, self.t_iter = datetime_manager(t_1=self.t_1_iter)
-            raise ValueError(
-                f"ERROR. Max search distance exceeded for: {self.u}->{self.v}. Duration: {self.t_iter}.\n"
-            )
-        else:
-            self.d += 1
+            raise ValueError(f"ERROR. Max distance: {self.u}->{self.v}. Duration: {self.t_iter}\n")
+        self.d += 1
 
     def id_replace_conflict_infinity(
         self,
@@ -795,8 +787,8 @@ class CompileManager:
             self.mgraph,
             self.mgraph.infinity_subgraph,
             p,
-            self.mgraph_to_zx_ids,
-            self.zx_to_mgraph_ids,
+            self.to_zx_ids,
+            self.to_mgraph_ids,
             forbid_coords=forbid_coords,
             pre_existing_clashes=clashes,
             skip_ids=skip_ids,
@@ -830,13 +822,13 @@ class CompileManager:
         """Create a BGRAPH at any arbitrary point of build."""
         vis_data = {
             "base_graph": self.base_graph,
-            "mgraph_to_zx_ids": self.mgraph_to_zx_ids,
-            "completed_edges": self.completed_edges,
+            "to_zx_ids": self.to_zx_ids,
+            "complete_edges": self.complete_edges,
             "qubits": self.qubits,
             "rows": self.rows,
             "phases": self.phases,
-            "curr_edge_ids": self.winner_path.path if self.winner_path is not None else [],
-            "is_cross_edge": self.is_cross_edge,
+            "curr_edge_ids": self.winner_p.path if self.winner_p is not None else [],
+            "is_cross": self.is_cross,
             "msc_blocks": self.msc_blocks,
             "is_final_vis": is_final_vis,
             "iter_fail": iter_fail,
@@ -849,55 +841,23 @@ class CompileManager:
     def _prep_trackers(self):
         """Initialise key trackers explicitly for readability."""
         # ZX trackers
-        self.ids: set[int] = set(self.base_graph.nodes())
-        self.types: dict[int, str] = {
-            i: b.zx_type for i, b in self.base_graph.nodes(data="zx_block")
-        }
-        self.qubits: dict[int, int] = self.aug_zx.qubits
-        self.rows: dict[int, int] = self.aug_zx.rows
-        self.inputs: list[int] = self.aug_zx.inputs
-        self.outputs: list[int] = self.aug_zx.outputs
-        self.phases: dict[int, int | Fraction] = self.aug_zx.phases.copy()
-        self.degrees: dict[int, int] = {k: v for k, v in self.base_graph.degree()}
-        self.e_types: dict[tuple[int, int], str] = {
-            (u, v): t for u, v, t in self.base_graph.edges(data="e_type")
-        }
-
-        # PyZX -> Base Graph transformations
-        self.base_graph_duplicates: dict[int, list[int]] = {k: [k] for k in self.ids}
+        self.ids, self.qubits, self.rows = get_trackers_foundation(self.aug_zx, self.base_graph)
+        self.inputs, self.outputs, self.phases = get_trackers_i_o_phases(self.aug_zx)
+        self.types, self.degrees, self.pending, self.e_types = get_trackers_adjust(self.base_graph)
 
         # ID correlations
-        self.zx_to_mgraph_ids: dict[int, list[int]] = {k: [] for k in self.ids}
-        self.mgraph_to_zx_ids: dict[int, int] = {}
-        self.forbidden_ids: dict[tuple[int, int], set[int]] = {}
-        self.infinity_replacements: dict[int, list[StandardCoord]] = {}
+        self.base_graph_twins, self.to_mgraph_ids = get_trackers_derivative(self.ids)
+        self.to_zx_ids, self.forbidden_ids = get_trackers_derivative_empty()
+        self.s_gates, self.s_pats, self.y_blocks = get_trackers_s_gates(self.phases)
+        self.t_gates, self.t_pats, self.msc_blocks, self.conditionals = get_trackers_t_gates(
+            self.phases
+        )
 
         # BFS management
-        self.is_hadamard: bool = False
-        self.is_cross_edge: bool = False
-        self.run_success: bool = False
-        self.predecessors: dict[int, set[int]] = {}
-        self.successors: dict[int, set[int]] = {}
-        self.max_z: int = 0
-        self.winner_path: bool = None
-
-        # Completion
-        self.pending: dict[int, int] = self.degrees.copy()
-        self.completed_ids: set[int] = set()
-        self.completed_edges: set[tuple[int, int]] = set()
-        self.winner_paths: dict[tuple[int, int], CandidatePath] = {}
-
-        # S-gates
-        self.s_gates: set[int] = {i for i, ph in self.phases.items() if ph == Fraction(1, 2)}
-        self.s_patterns: dict[int, list[tuple[int, int]]] = {}
-        self.y_cubes: dict[int, int] = {}
-
-        # T-gates
-        self.t_gates: set[int] = {i for i, ph in self.phases.items() if ph == Fraction(1, 4)}
-        self.t_patterns: dict[int, list[tuple[int, int]]] = {}
-        self.msc_blocks: dict[int, int] = {}
-        self.t_conditionals: dict[int, int] = {}
-        self.msc_factory: dict[int, StandardCoord] = {}
+        self.is_hdm, self.is_cross, self.max_z, self.pre, self.post = get_trackers_bfs()
+        self.winner_p, self.complete_ids, self.complete_edges, self.winner_paths = (
+            get_trackers_completion()
+        )
 
     def _prep_max_legs_per_spider(self):
         """Ensure all spiders in the input ZX graph have at most four edges."""
@@ -918,8 +878,8 @@ class CompileManager:
                 self.phases,
                 self.qubits,
                 self.rows,
-                self.s_patterns,
-                self.y_cubes,
+                self.s_pats,
+                self.y_blocks,
             )
 
         # Resolve T-gates
@@ -932,10 +892,10 @@ class CompileManager:
                 self.qubits,
                 self.rows,
                 self.inputs,
-                self.t_patterns,
+                self.t_pats,
                 self.msc_blocks,
-                self.t_conditionals,
-                self.predecessors,
+                self.conditionals,
+                self.pre,
             )
 
         # Add time dependencies
@@ -951,18 +911,18 @@ class CompileManager:
     def _prep_predecessors(self):
         """Build a dictionary of cubes with PREDECESSORs."""
         # Wipe clean any pre-existent predecessors dependencies
-        self.predecessors = {}
+        self.pre = {}
 
         # Build PREDECESSORS dictionary if Pauli webs are available
         if self.aug_zx.order and self.aug_zx.zwebs and self.aug_zx.xwebs:
             for t_gate_id in self.order:
                 if t_gate_id in (*self.xwebs, *self.zwebs):
                     if t_gate_id in self.xwebs:  # Add IDs in path of X webs
-                        self.predecessors[self.t_conditionals[t_gate_id]].update(
+                        self.pre[self.conditionals[t_gate_id]].update(
                             chain.from_iterable(self.xwebs[t_gate_id].half_edges())
                         )
                     if t_gate_id in self.zwebs:  # Add IDs in path of Z webs
-                        self.predecessors[self.t_conditionals[t_gate_id]].update(
+                        self.pre[self.conditionals[t_gate_id]].update(
                             chain.from_iterable(self.zwebs[t_gate_id].half_edges())
                         )
 
@@ -971,13 +931,13 @@ class CompileManager:
 
     def _prep_successors(self):
         """Build a dictionary containing any cubes with SUCCESORs."""
-        if self.predecessors:
-            for k, predecessors in self.predecessors.items():
+        if self.pre:
+            for k, predecessors in self.pre.items():
                 for predecessor in predecessors:
-                    if predecessor in self.successors:
-                        self.successors[predecessor].update([k])
+                    if predecessor in self.post:
+                        self.post[predecessor].update([k])
                     else:
-                        self.successors[predecessor] = set([k])
+                        self.post[predecessor] = set([k])
 
     def _prep_first(self):
         """Prefill first ID, kind, and coords."""
@@ -1017,8 +977,8 @@ class CompileManager:
             self.outputs,
             self._kwargs["graph_traverse_mode"],
             other_first_ids=self.all_first_ids,
-            s_patterns=self.s_patterns,
-            t_patterns=self.t_patterns,
+            s_pats=self.s_pats,
+            t_pats=self.t_pats,
         )
         logger.info("├── Pre-generating queue.")
         logger.info("│   └── Queue (length): %s", len(self.queue))
@@ -1034,18 +994,18 @@ class CompileManager:
 
         # Introduce any new IDs into BGRAPH to MGRAPH ID correlations
         for k in self.ids:
-            if k in self.zx_to_mgraph_ids:
+            if k in self.to_mgraph_ids:
                 continue
             else:
-                self.zx_to_mgraph_ids[k] = []
+                self.to_mgraph_ids[k] = []
 
         # Twins if applicable
         if update_duplicates:
             for k, new_twins in self.new_twin_ids.items():
-                if k in self.base_graph_duplicates:
-                    self.base_graph_duplicates[k].extend(list(new_twins))
+                if k in self.base_graph_twins:
+                    self.base_graph_twins[k].extend(list(new_twins))
                 else:
-                    self.base_graph_duplicates[k] = list(new_twins)
+                    self.base_graph_twins[k] = list(new_twins)
                 for twin_id in new_twins:
                     self.qubits[twin_id] = self.aug_zx.qubits[k]
                     self.rows[twin_id] = self.aug_zx.rows[k]
@@ -1065,8 +1025,8 @@ class CompileManager:
         # Determine if there are conflicts
         rm_ids, rm_coords = (set(), set())
         for i, p in self.mgraph.infinity_coords.items():
-            bgraph_id = self.mgraph_to_zx_ids[i]
-            mgraph_ids = self.zx_to_mgraph_ids[bgraph_id]
+            bgraph_id = self.to_zx_ids[i]
+            mgraph_ids = self.to_mgraph_ids[bgraph_id]
             exempt_coords = {self.mgraph.g.nodes[i]["coords"] for i in mgraph_ids}
 
             taken_coords_pruned = self.mgraph.taken_coords - exempt_coords
@@ -1077,7 +1037,7 @@ class CompileManager:
 
         for i in rm_ids:
             # Link to BGRAPH ID
-            bgraph_id = self.mgraph_to_zx_ids[i]
+            bgraph_id = self.to_zx_ids[i]
 
             # Remove current source from coordinates to check for clashes
             u_coords: StandardCoord = self.mgraph.g.nodes[i]["coords"]
@@ -1171,7 +1131,7 @@ class CompileManager:
                     if i not in self.u_twins:
                         self.u_twins.append(i)
 
-                        if self.is_cross_edge:
+                        if self.is_cross:
                             self.u_infinity_p = get_infinity_p(
                                 self.mgraph,
                                 self.mgraph.infinity_subgraph,
@@ -1191,9 +1151,9 @@ class CompileManager:
                     if p.index(i) > p.index(self.u_twins[-1]):
                         self.v_twins.append(i)
 
-    def _check_need_source_twins(self) -> list[int]:
+    def _check_need_u_twins(self) -> list[int]:
         """Check if any open cubes need twins."""
-        if self.is_cross_edge and self.is_hadamard:
+        if self.is_cross and self.is_hdm:
             # Get all infinity coords currently in place
             forbid_coords = self.mgraph.get_flat_infinity_coords()
             pending = self.pending[self.u]
@@ -1209,7 +1169,7 @@ class CompileManager:
                     return True
         return False
 
-    def _create_twin_for_source(self):
+    def _create_u_twin(self):
         """Create a twin for any arbitrary node."""
         # Update user
 
@@ -1288,8 +1248,8 @@ class CompileManager:
                             self.mgraph.add_to_taken(idx)
                             x, y, z = self.mgraph.g.nodes[idx]["coords"]
                             self.mgraph.rm_by_coords((x, y, z), skip_ids=set([idx]))
-                        self.zx_to_mgraph_ids[self.u].append(twin_p[-1])
-                        self.mgraph_to_zx_ids[twin_p[-1]] = self.u
+                        self.to_mgraph_ids[self.u].append(twin_p[-1])
+                        self.to_zx_ids[twin_p[-1]] = self.u
                         self.mgraph.g.nodes[twin_p[-1]]["zx_id"] = self.u
                         self.mgraph.infinity_coords[self.mgraph_u_ids[0]] = (
                             self.mgraph.get_p_coords(twin_infinity_p)
@@ -1308,44 +1268,6 @@ class CompileManager:
 
         # Update search and infinity subgraphs
         self.mgraph.update_primary_subgraph(
-            self.u, self.v, self.zx_to_mgraph_ids, include_hadamards=self.is_hadamard
+            self.u, self.v, self.to_mgraph_ids, include_hadamards=self.is_hdm
         )
         self.mgraph.update_infinity_subgraph()
-
-
-#######
-# AUX #
-#######
-@dataclass(order=True)
-class CandidatePath:
-    """A path between the cubes corresponding to two nodes/spiders in the input ZX graph."""
-
-    path: list[int] = field(compare=False)
-    u_meta: dict[str, int] = field(compare=False)
-    v_meta: dict[str, int] = field(compare=False)
-    infinity_replacements: dict[int, list[StandardCoord]] = field(compare=False)
-    weights: list[int | float] = field(compare=False)
-    value: float = field(init=False, compare=True)
-
-    def __post_init__(self):
-        # Discount length of path
-        path_len_penalty = (len(self.path) - 1) * self.weights[0]
-
-        # Discount length of infinity path
-        infinity_path_len_penalty = len(self.v_meta["infinity_p"]) * -0.1
-
-        # Nudge up/side/downwards depending on row difference
-        z_push = 0
-        if len(self.u_meta) > 0 and len(self.v_meta) > 0:
-            z = self.v_meta["coords"][2]
-            row_diff = self.v_meta["row"] - self.u_meta["row"]
-            z_push = max(z, 1) * (1 if row_diff > 0 else -1)
-
-            if self.v_meta["force_down"] is True:
-                z_push = z * -3
-
-        # Gravity
-        gravity = self.v_meta["d_to_centre"] * -2 if self.v_meta["zx_type"] != "O" else 2
-
-        # Calculate net value
-        self.value = path_len_penalty + infinity_path_len_penalty + gravity + z_push

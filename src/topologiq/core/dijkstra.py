@@ -77,7 +77,7 @@ def multi_source_dijkstra(
     cutoff: int | float | None = None,
     node_coords: dict[int, StandardCoord] = {},
     forbid_coords: set[StandardCoord] = set(),
-    forbidden_paths: list[list[int]] = [],
+    forbid_paths: list[list[int]] = [],
     hdm: bool = False,
     target_ids: set[int] | None = None,
     target_zx_type: str | None = None,
@@ -100,7 +100,7 @@ def multi_source_dijkstra(
             If cutoff is provided, only return paths with summed weight <= cutoff.
         node_coords: The coordinates of all nodes in `g`.
         forbid_coords: A set with coordinates to avoid.
-        forbidden_paths: A list of paths to avoid.
+        forbid_paths: A list of paths to avoid.
         e_types: The types of all edges in `g`.
         hdm: Whether the path being search has a Hadamard.
         target_ids: A set with an arbitrary number of IDs that can act as target.
@@ -138,7 +138,7 @@ def multi_source_dijkstra(
             target=target,
             node_coords=node_coords,
             forbid_coords=forbid_coords,
-            forbidden_paths=forbidden_paths,
+            forbid_paths=forbid_paths,
             hdm=hdm,
             target_ids=target_ids,
             target_zx_type=target_zx_type,
@@ -161,7 +161,7 @@ def _dijkstra_multisource(
     target: int | None = None,
     node_coords: dict[int, StandardCoord] = {},
     forbid_coords: set[StandardCoord] = set(),
-    forbidden_paths: list[list[int]] = [],
+    forbid_paths: list[list[int]] = [],
     hdm: bool = False,
     target_ids: set[int] | None = None,
     target_zx_type: str | None = None,
@@ -189,7 +189,7 @@ def _dijkstra_multisource(
             If cutoff is provided, only return paths with summed weight <= cutoff.
         node_coords: The coordinates of all nodes in `g`.
         forbid_coords: A set with coordinates to avoid.
-        forbidden_paths: A list of paths to avoid.
+        forbid_paths: A list of paths to avoid.
         hdm: Whether the path being search has a Hadamard.
         target_ids: A set with an arbitrary number of IDs that can act as target.
         target_zx_type: The ZX type of the target ID.
@@ -231,7 +231,7 @@ def _dijkstra_multisource(
                 paths,
                 node_coords,
                 forbid_coords,
-                forbidden_paths,
+                forbid_paths,
                 hdm,
             )
             if cost is None:
@@ -284,7 +284,7 @@ def custom_weight(
     paths: dict[int, list[int]],
     node_coords: dict[int, StandardCoord],
     forbid_coords: set[StandardCoord],
-    forbidden_paths: list[list[int]],
+    forbid_paths: list[list[int]],
     hdm: bool,
 ) -> int | float | None:
     """Calculate the weight of an edge using customer LS considerations."""
@@ -309,7 +309,7 @@ def custom_weight(
         return None
 
     # Avoid taking last step in a forbidden path
-    if paths[v] + [u] in forbidden_paths:
+    if paths[v] + [u] in forbid_paths:
         return None
 
     return 1

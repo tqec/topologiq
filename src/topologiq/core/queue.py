@@ -21,8 +21,8 @@ def queue_precalc(
     outputs: list[int],
     graph_traverse_strategy: str,
     other_first_ids: list[int] = [],
-    s_patterns: dict[int, list[tuple[int, int] | None]] | None = None,
-    t_patterns: dict[int, list[tuple[int, int] | None]] | None = None,
+    s_pats: dict[int, list[tuple[int, int] | None]] | None = None,
+    t_pats: dict[int, list[tuple[int, int] | None]] | None = None,
 ) -> list[tuple[int, int]]:
     """Build queue using strategy defined in kwargs.
 
@@ -35,8 +35,8 @@ def queue_precalc(
         outputs: The inputs of the base graph.
         graph_traverse_strategy: The graph traversing strategy.
         other_first_ids (optional): Other IDS to use as basis for queue (in BFS-layers strategy).
-        s_patterns (optional): A dictionary containing all IDs and edges in S-gate patterns.
-        t_patterns (optional): A dictionary containing all IDs and edges in T-gate patterns.
+        s_pats (optional): A dictionary containing all IDs and edges in S-gate patterns.
+        t_pats (optional): A dictionary containing all IDs and edges in T-gate patterns.
 
     Returns:
         edge_queue: A list of (u, v) tuples to use as queue.
@@ -66,8 +66,8 @@ def queue_precalc(
             rows,
             inputs,
             outputs,
-            s_patterns=s_patterns,
-            t_patterns=t_patterns,
+            s_pats=s_pats,
+            t_pats=t_pats,
         )
 
     # T-gate First Search (TFS): central qubit + T-gates -> S-gates, CNOTs, BFS remainder
@@ -78,8 +78,8 @@ def queue_precalc(
             qubits,
             inputs,
             other_first_ids=other_first_ids,
-            s_patterns=s_patterns,
-            t_patterns=t_patterns,
+            s_pats=s_pats,
+            t_pats=t_pats,
         )
 
     if not edge_queue:
@@ -152,8 +152,8 @@ def _queue_bfs_layers(
     rows: dict[int, int],
     inputs: list[int],
     outputs: list[int],
-    s_patterns: dict[int, list[tuple[int, int] | None]] | None = None,
-    t_patterns: dict[int, list[tuple[int, int] | None]] | None = None,
+    s_pats: dict[int, list[tuple[int, int] | None]] | None = None,
+    t_pats: dict[int, list[tuple[int, int] | None]] | None = None,
 ) -> list[tuple[int, int]]:
     """Build queue using a row by row graph traverse strategy.
 
@@ -165,8 +165,8 @@ def _queue_bfs_layers(
         inputs: The inputs of the base graph.
         outputs: The outputs of the base graph.
         other_first_ids (optional): Other IDS to use as basis for queue (in BFS-layers strategy).
-        s_patterns (optional): A dictionary containing the edges of each S-gate pattern in base graph.
-        t_patterns (optional): A dictionary containing the edges of each T-gate pattern in base graph.
+        s_pats (optional): A dictionary containing the edges of each S-gate pattern in base graph.
+        t_pats (optional): A dictionary containing the edges of each T-gate pattern in base graph.
 
     Returns:
         edge_queue: A list of (u, v) tuples to use as queue.
@@ -223,12 +223,12 @@ def _queue_bfs_layers(
             u_neigh_ids = g.neighbors(u)
             t_base_id = None
             for n_id in u_neigh_ids:
-                if n_id in t_patterns:
+                if n_id in t_pats:
                     t_base_id = n_id
             if t_base_id is not None:
                 if (u, t_base_id) not in shuffled_queue:
                     shuffled_queue.append((u, t_base_id))
-                [shuffled_queue.append((t_u, t_v)) for t_u, t_v in t_patterns[t_base_id]]
+                [shuffled_queue.append((t_u, t_v)) for t_u, t_v in t_pats[t_base_id]]
                 if (u, v) not in shuffled_queue:
                     shuffled_queue.append((u, v))
             else:
@@ -421,8 +421,8 @@ def _queue_tfs(
     qubits: dict[int, int],
     inputs: list[int],
     other_first_ids: list[int] = [],
-    s_patterns: dict[int, list[tuple[int, int] | None]] | None = None,
-    t_patterns: dict[int, list[tuple[int, int] | None]] | None = None,
+    s_pats: dict[int, list[tuple[int, int] | None]] | None = None,
+    t_pats: dict[int, list[tuple[int, int] | None]] | None = None,
 ) -> list[tuple[int, int]]:
     """Build queue using strategy defined in kwargs.
 
@@ -434,8 +434,8 @@ def _queue_tfs(
         inputs: The inputs of the base graph.
         graph_traverse_strategy: The graph traversing strategy.
         other_first_ids (optional): Other IDS to use as basis for queue (in BFS-layers strategy)
-        s_patterns (optional): A dictionary containing all IDs and edges in S-gate patterns.
-        t_patterns (optional): A dictionary containing all IDs and edges in T-gate patterns.
+        s_pats (optional): A dictionary containing all IDs and edges in S-gate patterns.
+        t_pats (optional): A dictionary containing all IDs and edges in T-gate patterns.
 
     Returns:
         edge_queue: A list of (u, v) tuples to use as queue.
@@ -483,8 +483,8 @@ def _queue_tfs(
                     hold_cnots.append((spider_id, neigh_id))
 
     # Resolve T-gates
-    if t_patterns:
-        for t_pattern in t_patterns.values():
+    if t_pats:
+        for t_pattern in t_pats.values():
             # If first edge in a T-pattern is in visited, all T-pattern is in visited
             if t_pattern[0] not in visited_edges:
                 # Get path to first spider in T-pattern
@@ -503,8 +503,8 @@ def _queue_tfs(
                 visited_edges.update(t_pattern)
 
     # Resolve S-gates
-    if s_patterns:
-        for s_pattern in s_patterns.values():
+    if s_pats:
+        for s_pattern in s_pats.values():
             # If first edge in a T-pattern is in visited, all T-pattern is in visited
             if s_pattern[0] not in visited_edges:
                 # Get path to first spider in T-pattern
@@ -541,17 +541,17 @@ def _bfs_remainder(
     visited_edges: set[tuple[int, int]],
     edge_queue: list[tuple[int, int]],
     qubits: dict[int, int],
-    t_patterns: dict[int, list[tuple[int, int] | None]] = {},
+    t_pats: dict[int, list[tuple[int, int] | None]] = {},
 ):
     """Traverse rest of the graph using BFS."""
 
-    num_t_gate_edges = (len(t_patterns) * 4) if t_patterns else 0
+    num_t_gate_edges = (len(t_pats) * 4) if t_pats else 0
     while len(edge_queue) < (len(g.edges()) - num_t_gate_edges):
         add_to_visited = []
         cross_edges = []
         for spider_id in visited:
             neighs = g.neighbors(spider_id)
-            if spider_id in t_patterns:
+            if spider_id in t_pats:
                 continue
             for neigh_id in neighs:
                 if qubits[spider_id] == qubits[neigh_id]:
@@ -577,13 +577,13 @@ def _bfs_remainder(
         visited.update(add_to_visited)
 
     # Add T-gates
-    if t_patterns:
+    if t_pats:
         alt_edge_queue: list[tuple[int, int]] = []
         for u, v in edge_queue:
             alt_edge_queue.append((u, v))
-            if v in t_patterns and t_patterns[v][0] not in visited_edges:
-                alt_edge_queue.extend(t_patterns[v])
-                visited_edges.update([(u, v) for u, v in t_patterns[v]])
+            if v in t_pats and t_pats[v][0] not in visited_edges:
+                alt_edge_queue.extend(t_pats[v])
+                visited_edges.update([(u, v) for u, v in t_pats[v]])
         edge_queue = alt_edge_queue
 
     return edge_queue

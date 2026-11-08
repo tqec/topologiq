@@ -25,7 +25,7 @@ if str(REPO_ROOT) not in sys.path:
 # KWARGS #
 ##########
 # Only give KWARGs that deviate from defaults (see `./src/topologiq/kwargs.py` for defaults).
-kwargs = {"debug": 2}
+kwargs = {"debug": 0}
 
 ###########
 # LOGGING #

@@ -5,8 +5,61 @@ Usage:
 
 """
 
+from typing import Any
+
+import networkx as nx
+
+from topologiq.core.blocks import ZXBlock
 from topologiq.core.gravity import get_distance_to_gravity_point
 from topologiq.core.mgraph import MetaGraph
+from topologiq.utils.classes import StandardCoord
+
+
+def get_edge_meta(
+    base_graph, u: int, v: int, complete_ids: set[int], complete_edges: set[tuple[int, int]]
+) -> tuple[bool, bool, list[int] | None, set[int], dict[int, list[StandardCoord]]]:
+    """Update iteration meta applicable to whole edge."""
+
+    # Hadamard and cross edge flags
+    is_hdm = base_graph.edges[u, v]["e_type"] == "HADAMARD"
+    is_cross = (u in complete_ids and v in complete_ids) and ((u, v) not in complete_edges)
+
+    # Clean iter outcomes
+    winner_p = None
+    p_coords: set[int] = {}
+    infinity_replace: dict[int, list[StandardCoord]] = {}
+
+    return is_hdm, is_cross, winner_p, p_coords, infinity_replace
+
+
+def get_u_meta(
+    base_graph: nx.Graph, u: int, to_mgraph_ids: dict[int, list[int]]
+) -> tuple[list[int], ZXBlock, str]:
+    """Update iteration meta specific to the source node."""
+    mgraph_u_ids = to_mgraph_ids[u]
+    u_zx_block = base_graph.nodes[u]["zx_block"]
+    u_zx_type = u_zx_block.zx_type
+    return mgraph_u_ids, u_zx_block, u_zx_type
+
+
+def get_v_meta(
+    mgraph: MetaGraph, base_graph: nx.Graph, v: int, to_mgraph_ids: dict[int, list[int]]
+) -> tuple[list[int], ZXBlock, str, set[Any | int]]:
+    """Update iteration meta specific to the target node."""
+    mgraph_v_ids = to_mgraph_ids[v]
+    v_zx_block = base_graph.nodes[v]["zx_block"]
+    v_zx_type = v_zx_block.zx_type
+    valid_target_ids = mgraph.get_ids_by_type(v_zx_block.zx_type)
+    return mgraph_v_ids, v_zx_block, v_zx_type, valid_target_ids
+
+
+def get_loop_meta(
+    v: int, t_pats: dict[int, list[tuple[int, int]]], is_cross: bool
+) -> tuple[int, int]:
+    """Update iteration meta defining iteration loop limits."""
+    d = 2 if v in t_pats else 1
+    max_d = 20 if is_cross is False else 1
+    return d, max_d
 
 
 def pack_iter_meta(
@@ -19,7 +72,7 @@ def pack_iter_meta(
     """Pack relevant object characteristics into meta-dictionaries."""
 
     # Unpack incoming variable packs
-    types, qubits, rows, t_patterns = zx_trackers
+    types, qubits, rows, t_pats = zx_trackers
     u, u_infinity_p, u_twins = u_pack
     v, v_infinity_p, v_twins = v_pack
 
@@ -44,7 +97,7 @@ def pack_iter_meta(
         "infinity_p": v_infinity_p,
         "twins": v_twins,
         "d_to_centre": d_v_to_centre,
-        "force_down": True if v in t_patterns else False,
+        "force_down": True if v in t_pats else False,
     }
 
     return u_meta, v_meta

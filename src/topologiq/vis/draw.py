@@ -62,7 +62,7 @@ class VisualiserState:
         rows:  The ID to qubit-number relations in the `base_graph`.
         phases:  The ID to qubit-number relations in the `base_graph`.
         curr_edge_ids: A list of cube IDs forming part of the last edge processed, empty if final visualisation.
-        is_cross_edge: True if the current edge is a cross edge.
+        is_cross: True if the current edge is a cross edge.
         msc_blocks: A dictionary containing IDs of cultivation blocks and their stretch factor.
         is_final_vis (optional): True if the visualisation shows an blockgraph that has been completed successfully.
         iter_fail (optional): True if the visualisation is called to diagnose an unsuccessful build.
@@ -86,7 +86,7 @@ class VisualiserState:
     rows: dict[int, int]
     phases: dict[int, int | Fraction]
     curr_edge_ids: list[int]
-    is_cross_edge: bool
+    is_cross: bool
     msc_blocks: dict[int, int]
     is_final_vis: bool = True
     iter_fail: bool = False

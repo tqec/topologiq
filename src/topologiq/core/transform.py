@@ -225,8 +225,8 @@ def handle_s_spider(
     phases: dict[int, int | Fraction],
     qubits: dict[int, int],
     rows: dict[int, int],
-    s_patterns: dict[int, list[tuple[int, int]]],
-    y_cubes: dict[int, int],
+    s_pats: dict[int, list[tuple[int, int]]],
+    y_blocks: dict[int, int],
 ):
     """Transform a spider with pi/2 phase into a S-pattern.
 
@@ -237,8 +237,8 @@ def handle_s_spider(
         phases: The phases of spiders in the input graph.
         qubits: A dictionary with the qubit number for each spider in the graph.
         rows: A dictionary with the row number for each spider in the graph.
-        s_patterns: A dictionary with the lattice surgery patterns for previously-processed S-gates.
-        y_cubes: A dictionary linking the original pi/2 spider in the input graph with the Y-cube in the base graph.
+        s_pats: A dictionary with the lattice surgery patterns for previously-processed S-gates.
+        y_blocks: A dictionary linking the original pi/2 spider in the input graph with the Y-cube in the base graph.
 
     """
 
@@ -251,14 +251,14 @@ def handle_s_spider(
     # Initialisation Y-cube
     if base_graph.degree(spider_id) == 1:
         # Log and change ZX block in node attributes
-        s_patterns[spider_id] = [(spider_id, y_id)]
-        y_cubes[spider_id] = spider_id
+        s_pats[spider_id] = [(spider_id, y_id)]
+        y_blocks[spider_id] = spider_id
         base_graph.nodes[spider_id]["zx_block"] = block_registry.get_create(zx_type="Y")
 
     # Mid-circuit S-gate
     else:
         # Log Y-cube as measurement
-        y_cubes[spider_id] = y_id
+        y_blocks[spider_id] = y_id
 
         # Add Y-cube to base_graph
         base_graph.add_node(y_id, zx_block=block_registry.get_create(zx_type="Y"), original=False)
@@ -279,9 +279,9 @@ def handle_t_spider(
     qubits: dict[int, int],
     rows: dict[int, int],
     inputs: list[int],
-    t_patterns: dict[int, list[tuple[int, int] | None]],
+    t_pats: dict[int, list[tuple[int, int] | None]],
     msc_blocks: dict[int, int],
-    t_conditionals: dict[int, int],
+    conditionals: dict[int, int],
     ante: dict[int, set[int]],
 ):
     """Transform a spider with pi/4 phase into a T-pattern.
@@ -294,9 +294,9 @@ def handle_t_spider(
         qubits: A dictionary with the qubit number for each spider in the graph.
         rows: A dictionary with the row number for each spider in the graph.
         inputs: The list of inputs for the original input graph.
-        t_patterns: A dictionary with the lattice surgery patterns for previously-processed T-gates.
+        t_pats: A dictionary with the lattice surgery patterns for previously-processed T-gates.
         msc_blocks: A dictionary containing the IDs of previously-processed cultivation blocks and their stretch factor.
-        t_conditionals: A dictionary linking the pi/4 spider in the input graph with its respective conditional
+        conditionals: A dictionary linking the pi/4 spider in the input graph with its respective conditional
         ante: A dictionary containing time-dependencies for previously-processed T-gates.
 
     """
@@ -321,8 +321,8 @@ def handle_t_spider(
 
         # Update applicable trackers
         msc_blocks[msc_id] = 3
-        t_patterns[spider_id] = [(spider_id, msc_id), (spider_id, xz_id)]
-        t_conditionals[spider_id] = xz_id
+        t_pats[spider_id] = [(spider_id, msc_id), (spider_id, xz_id)]
+        conditionals[spider_id] = xz_id
         ante[xz_id] = set([spider_id, msc_id])
 
         # Reset phase on original spider (it is getting a pattern instead)
