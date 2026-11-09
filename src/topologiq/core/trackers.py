@@ -68,7 +68,7 @@ def get_trackers_bfs() -> tuple[bool, bool, int, dict[int, set[int]], dict[int, 
     return is_hadamard, is_cross, max_z, pre, post
 
 
-def get_trackers_completion() -> tuple[
+def get_trackers_bfs_completion() -> tuple[
     bool,
     set[int],
     set[tuple[int, int]],

@@ -30,7 +30,7 @@ kwargs = {"debug": 0}
 ###########
 # LOGGING #
 ###########
-setup_logging(level="INFO" if  kwargs["debug"] > 1 else "WARNING")
+setup_logging(level="INFO" if kwargs["debug"] > 1 else "WARNING")
 
 #######
 # RUN #

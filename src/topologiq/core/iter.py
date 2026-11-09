@@ -65,6 +65,7 @@ def get_loop_meta(
 def pack_iter_meta(
     mgraph: MetaGraph,
     p: list[int],
+    graph_pack: tuple[list[list[int]] | None, dict[int, int], dict[int, list[int]]],
     u_pack: tuple[int, list[int], list[int]],
     v_pack: tuple[int, list[int], list[int]],
     zx_trackers: tuple[dict, dict, dict, dict],
@@ -73,11 +74,14 @@ def pack_iter_meta(
 
     # Unpack incoming variable packs
     types, qubits, rows, t_pats = zx_trackers
+    nx_cycles, _, to_mgraph_ids = graph_pack
     u, u_infinity_p, u_twins = u_pack
     v, v_infinity_p, v_twins = v_pack
 
     # Get distance between target and gravity point
-    d_v_to_centre = get_distance_to_gravity_point(p, mgraph)
+    d_v_to_centre = get_distance_to_gravity_point(
+        mgraph, v, p, nx_cycles=nx_cycles, to_mgraph_ids=to_mgraph_ids
+    )
 
     # Package info of source and target needed in the value function
     u_meta: dict[str, int] = {

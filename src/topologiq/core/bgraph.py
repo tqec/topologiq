@@ -84,9 +84,7 @@ class BlockGraph:
             unfrozen_bgraph.remove_edge(u, v)
 
         # Convert into a BGRAPH using the original ZX ids
-        taken_edges = [
-            (u, v) for u, v, taken in self.mgraph.g.edges(data="taken") if taken is True
-        ]
+        taken_edges = [(u, v) for u, v, taken in self.mgraph.g.edges(data="taken") if taken is True]
         self.bgraph = self.mgraph.g.edge_subgraph(taken_edges)
 
         # Infer pipe kinds

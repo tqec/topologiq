@@ -545,11 +545,8 @@ class MetaGraph:
         """Create a flat set containing all IDs across all infinity paths."""
         return {coord for i, p in self.infinity_coords.items() for coord in p if i not in skip_ids}
 
-    def check_clash_infinity_coords(
-        self,
-        p: list[int],
-        u_ids: list[int] | None = None,
-        v_ids: list[int] | None = None,
+    def check_infinity_clashes(
+        self, p: list[int], u_ids: list[int] | None = None, v_ids: list[int] | None = None
     ) -> set[StandardCoord] | set:
         """Check if an arbitrary path clashes against any path in infinity paths."""
         # Get path coords

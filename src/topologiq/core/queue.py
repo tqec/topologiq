@@ -19,10 +19,11 @@ def queue_precalc(
     qubits: dict[int, int],
     inputs: list[int],
     outputs: list[int],
-    graph_traverse_strategy: str,
+    graph_traverse_mode: str,
     other_first_ids: list[int] = [],
     s_pats: dict[int, list[tuple[int, int] | None]] | None = None,
     t_pats: dict[int, list[tuple[int, int] | None]] | None = None,
+    nx_cycles: list[list[int]] | None = None,
 ) -> list[tuple[int, int]]:
     """Build queue using strategy defined in kwargs.
 
@@ -33,10 +34,11 @@ def queue_precalc(
         qubits: Spiders organised by qubit.
         inputs: The inputs of the base graph.
         outputs: The inputs of the base graph.
-        graph_traverse_strategy: The graph traversing strategy.
+        graph_traverse_mode: The graph traversing strategy.
         other_first_ids (optional): Other IDS to use as basis for queue (in BFS-layers strategy).
         s_pats (optional): A dictionary containing all IDs and edges in S-gate patterns.
         t_pats (optional): A dictionary containing all IDs and edges in T-gate patterns.
+        nx_cycles (optional): Any previously identified cycles in graph if applicable.
 
     Returns:
         edge_queue: A list of (u, v) tuples to use as queue.
@@ -46,19 +48,19 @@ def queue_precalc(
     edge_queue: list[tuple[int, int]] = []
 
     # Standard edge BFS
-    if graph_traverse_strategy == "bfs":
+    if graph_traverse_mode == "bfs":
         edge_queue = list(nx.edge_bfs(g, first_id))
 
     # Standard edge BFS + cross edge priority
-    if graph_traverse_strategy == "bfs-cross":
+    if graph_traverse_mode == "bfs-cross":
         edge_queue = _queue_bfs_cross(g, first_id)
 
     # Cycles in circuit
-    if graph_traverse_strategy == "bfs-cycles":
-        edge_queue = _queue_bfs_cycles(g, first_id, inputs, outputs)
+    if graph_traverse_mode == "bfs-cycles":
+        edge_queue = _queue_bfs_cycles(g, first_id, inputs, outputs, nx_cycles)
 
     # Layered BFS
-    if graph_traverse_strategy == "bfs-layers":
+    if graph_traverse_mode == "bfs-layers":
         edge_queue = _queue_bfs_layers(
             g,
             first_id,
@@ -71,7 +73,7 @@ def queue_precalc(
         )
 
     # T-gate First Search (TFS): central qubit + T-gates -> S-gates, CNOTs, BFS remainder
-    if graph_traverse_strategy == "tfs":
+    if graph_traverse_mode == "tfs":
         edge_queue = _queue_tfs(
             g,
             rows,
@@ -242,7 +244,11 @@ def _queue_bfs_layers(
 
 
 def _queue_bfs_cycles(
-    g: nx.Graph, first_id: int, inputs: list[int], outputs: list[int]
+    g: nx.Graph,
+    first_id: int,
+    inputs: list[int],
+    outputs: list[int],
+    nx_cycles: list[list[int]] | None = None,
 ) -> list[tuple[int, int]]:
     """Build queue using a BFS with priority cross-edges strategy.
 
@@ -251,6 +257,7 @@ def _queue_bfs_cycles(
         first_id: The spider ID at which to begin traversing (needed for some algorithms).
         inputs: The inputs of the base graph.
         outputs: The outputs of the base graph.
+        nx_cycles (optional): Any previously identified cycles in graph if applicable.
 
     Returns:
         edge_queue: A list of (u, v) tuples to use as queue.
@@ -261,11 +268,8 @@ def _queue_bfs_cycles(
         d = [path_lens[n] for n in cycle if n in path_lens]
         return min(d) if d else np.info
 
-    # Get NX cycles
-    nx_cycles_init = nx.cycle_basis(g, first_id)
-
     # Fallback to standard BFS if circuit has no cycles
-    if not nx_cycles_init:
+    if nx_cycles is None:
         return list(nx.edge_bfs(g, first_id))
 
     # Initialise key objects
@@ -278,9 +282,7 @@ def _queue_bfs_cycles(
     edge_bfs = list(nx.edge_bfs(g, first_id))
 
     # Check that first ID is in first cycle
-    if first_id not in nx_cycles_init[0]:
-        path_lens = nx.single_source_shortest_path_length(g, first_id)
-        nx_cycles = sorted(nx_cycles_init, key=lambda x: (_distance_to_cycle(x, path_lens), len(x)))
+    if first_id not in nx_cycles[0]:
         _, path_to_first_cycle = nx.multi_source_dijkstra(g, sources=nx_cycles[0], target=first_id)
         path_to_first_cycle = list(reversed(path_to_first_cycle))
         for i, spider_id in enumerate(path_to_first_cycle):
@@ -290,7 +292,6 @@ def _queue_bfs_cycles(
             visited_edges.add((path_to_first_cycle[i - 1], spider_id))
             visited.add(spider_id)
     else:
-        nx_cycles = nx_cycles_init
         path_to_first_cycle = [first_id]
 
     # Iteratively add cycles to edge_queue
@@ -432,7 +433,7 @@ def _queue_tfs(
         rows: Spiders organised by row.
         qubits: Spiders organised by qubit.
         inputs: The inputs of the base graph.
-        graph_traverse_strategy: The graph traversing strategy.
+        graph_traverse_mode: The graph traversing strategy.
         other_first_ids (optional): Other IDS to use as basis for queue (in BFS-layers strategy)
         s_pats (optional): A dictionary containing all IDs and edges in S-gate patterns.
         t_pats (optional): A dictionary containing all IDs and edges in T-gate patterns.
@@ -592,29 +593,36 @@ def _bfs_remainder(
 #######
 # AUX #
 #######
-def _get_faux_intpus(
-    g: nx.Graph, first_id: int, qubits: dict[int, int], rows: dict[int, int]
-) -> list[int]:
-    """Infer a list of input IDs from graph structure."""
-    # Raise if there is not enough information to infer inputs
-    if len(qubits) == 0 or len(rows) == 0:
-        raise ValueError(f"Not possible to infer faux inputs for: {g}.")
+def get_nx_cycles(g: nx.Graph, first_id: int, graph_traverse_mode: str) -> list[list[int]] | None:
+    """Get the NX cycles in graph.
 
-    # Always include first ID as first faux input
-    faux_inputs = [first_id]
+    Args:
+        g: The BlockGraph currently being built.
+        first_id: The spider ID at which to begin traversing (needed for some algorithms).
+        graph_traverse_mode: The graph traversing strategy.
 
-    # Infer inputs from closest boundary nodes to first ID
-    boundary_ids = [i for i in g.nodes if g.degree[i] == 1]
-    ids_by_d_to_first_id = {}
-    for i in boundary_ids[1:]:
-        d = nx.shortest_path_length(g, i, first_id)
-        if d not in ids_by_d_to_first_id:
-            ids_by_d_to_first_id[d] = [i]
+    Returns:
+        nx_cycles: NX cycles in the graph if applicable
+
+    """
+
+    # Facility to calculate the distance between a node and a cycle
+    def _distance_to_cycle(cycle, path_lens):
+        d = [path_lens[n] for n in cycle if n in path_lens]
+        return min(d) if d else np.info
+
+    # Get and rotate cycles if using BFS cycles as graph traverse strategy
+    if graph_traverse_mode == "bfs-cycles":
+        nx_cycles_init = nx.cycle_basis(g, first_id)
+        if first_id not in nx_cycles_init[0]:
+            path_lens = nx.single_source_shortest_path_length(g, first_id)
+            nx_cycles = sorted(
+                nx_cycles_init, key=lambda x: (_distance_to_cycle(x, path_lens), len(x))
+            )
         else:
-            ids_by_d_to_first_id[d].append(i)
+            nx_cycles = nx_cycles_init
+    # Set cycles to `None` if not using BFS cycles as graph traverse strategy
+    else:
+        nx_cycles = None
 
-    # Add closest boundaries to faux inputs
-    min_d = min(ids_by_d_to_first_id)
-    faux_inputs.extend(ids_by_d_to_first_id[min_d])
-
-    return faux_inputs
+    return nx_cycles
