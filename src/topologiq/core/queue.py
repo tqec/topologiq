@@ -24,6 +24,7 @@ def queue_precalc(
     s_pats: dict[int, list[tuple[int, int] | None]] | None = None,
     t_pats: dict[int, list[tuple[int, int] | None]] | None = None,
     nx_cycles: list[list[int]] | None = None,
+    priority_ports: bool = False,
 ) -> list[tuple[int, int]]:
     """Build queue using strategy defined in kwargs.
 
@@ -39,6 +40,7 @@ def queue_precalc(
         s_pats (optional): A dictionary containing all IDs and edges in S-gate patterns.
         t_pats (optional): A dictionary containing all IDs and edges in T-gate patterns.
         nx_cycles (optional): Any previously identified cycles in graph if applicable.
+        priority_ports: (optional): Include boundary/port IDs directly as part of cycle enqueueing.
 
     Returns:
         edge_queue: A list of (u, v) tuples to use as queue.
@@ -57,7 +59,9 @@ def queue_precalc(
 
     # Cycles in circuit
     if graph_traverse_mode == "bfs-cycles":
-        edge_queue = _queue_bfs_cycles(g, first_id, inputs, outputs, nx_cycles)
+        edge_queue = _queue_bfs_cycles(
+            g, first_id, inputs, outputs, nx_cycles, priority_ports=priority_ports
+        )
 
     # Layered BFS
     if graph_traverse_mode == "bfs-layers":
@@ -249,6 +253,7 @@ def _queue_bfs_cycles(
     inputs: list[int],
     outputs: list[int],
     nx_cycles: list[list[int]] | None = None,
+    priority_ports: bool = False,
 ) -> list[tuple[int, int]]:
     """Build queue using a BFS with priority cross-edges strategy.
 
@@ -258,6 +263,7 @@ def _queue_bfs_cycles(
         inputs: The inputs of the base graph.
         outputs: The outputs of the base graph.
         nx_cycles (optional): Any previously identified cycles in graph if applicable.
+        priority_ports: (optional): Include boundary/port IDs directly as part of cycle enqueueing.
 
     Returns:
         edge_queue: A list of (u, v) tuples to use as queue.
@@ -362,24 +368,30 @@ def _queue_bfs_cycles(
                 edge_queue.append((u, v))
                 visited_edges.add((u, v))
                 visited.add(v)
-            u_boundary_neighs = [i for i in g.neighbors(u) if i in [*inputs, *outputs]]
-            if u_boundary_neighs != []:
-                for i in u_boundary_neighs:
+
+            # Add any boundaries attached to `v`
+            if priority_ports is True:
+                u_boundary_neighs = [i for i in g.neighbors(u) if i in [*inputs, *outputs]]
+                if u_boundary_neighs != []:
+                    for i in u_boundary_neighs:
+                        if i in visited:
+                            continue
+                        if ((u, i) not in visited_edges) and ((i, u) not in visited_edges):
+                            edge_queue.append((u, i))
+                            visited_edges.add((u, i))
+                            visited.add(i)
+
+        # Add boundary for last `v` if there is one
+        if priority_ports is True:
+            last_v_boundary_neighs = [i for i in g.neighbors(v) if i in [*inputs, *outputs]]
+            if last_v_boundary_neighs != []:
+                for i in last_v_boundary_neighs:
                     if i in visited:
                         continue
-                    if ((u, i) not in visited_edges) and ((i, u) not in visited_edges):
-                        edge_queue.append((u, i))
-                        visited_edges.add((u, i))
+                    if ((v, i) not in visited_edges) and ((i, v) not in visited_edges):
+                        edge_queue.append((v, i))
+                        visited_edges.add((v, i))
                         visited.add(i)
-        last_v_boundary_neighs = [i for i in g.neighbors(v) if i in [*inputs, *outputs]]
-        if last_v_boundary_neighs != []:
-            for i in last_v_boundary_neighs:
-                if i in visited:
-                    continue
-                if ((v, i) not in visited_edges) and ((i, v) not in visited_edges):
-                    edge_queue.append((v, i))
-                    visited_edges.add((v, i))
-                    visited.add(i)
 
     # Loop over all edges of graph picking up non-completed spiders
     hold_these_edges = []

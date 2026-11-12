@@ -30,7 +30,7 @@ kwargs = {"debug": 2, "graph_traverse_mode": "bfs-cycles"}
 ###########
 # LOGGING #
 ###########
-setup_logging(level="INFO" if  kwargs["debug"] > 1 else "WARNING")
+setup_logging(level="INFO" if kwargs["debug"] > 1 else "WARNING")
 
 #######
 # RUN #
@@ -50,6 +50,14 @@ if __name__ == "__main__":
             f"\n#####################\nGRAPH NAME: {graph_name}. NUM PATCHES: {num_patch}-by-{num_patch}. \n#####################"
         )
 
+        # Modify KWARGs as applicable to `num_patches`
+        if num_patch == 3:
+            kwargs["priority_ports"] = True
+            kwargs["zx_stretch"] = 2
+        else:
+            kwargs["priority_ports"] = False
+            kwargs["zx_stretch"] = 0
+
         # Create MGRAPH
         mgraph = MetaGraph(num_patch_x=num_patch, num_patch_y=num_patch, num_patch_z=9)
         # mgraph.vis_3d()
@@ -63,9 +71,9 @@ if __name__ == "__main__":
             builder = CompileManager(aug_zx=aug_zx, mgraph=mgraph, graph_name=graph_name, **kwargs)
             bgraph: BlockGraph = builder.compile()
             print(f"Succeded. Volume: {bgraph.volume}. Duration: {builder.duration_build}.")
+            # Visualise
+            if kwargs["debug"] > 1:
+                bgraph.vis()
+
         except ValueError:
             print("Failed, unexpectedly")
-
-        # Visualise
-        if kwargs["debug"] > 1:
-            bgraph.vis()

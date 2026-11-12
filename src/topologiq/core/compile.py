@@ -216,17 +216,11 @@ class CompileManager:
             )
             self.mgraph.update_infinity_subgraph()
 
-            # NB! While in-edge twins (twins enforced organically as part of current edge) are active,
-            # pre-emptive twins (below) are currently non-active. Preemptive twins protect completion
-            # but have undesired collaterals: volume increases, runtimes increase,
-            # and break the 1-to-1 correlation with input ZX graph is lost.
-            # Their need has been reduced significantly, to the below, only.
-            # I want to see if I can completely get rid of them.
-            # if self.is_cross is True:
-            # source_needs_twins = self._check_need_u_twins()
-            # if source_needs_twins is True:
-            # pass
-            # self._create_u_twin()
+            # Check if source needs a twin
+            if self.is_cross is True:
+                source_needs_twins = self._check_need_u_twins()
+                if source_needs_twins is True:
+                    self._create_u_twin()
 
             # Find a winner path
             while self.winner_p is None:
@@ -611,7 +605,12 @@ class CompileManager:
                 u_meta=u_meta,
                 v_meta=v_meta,
                 infinity_replace=self.infinity_replace,
-                weights=[self._kwargs["path_len_weight"]],
+                weights={
+                    "path_len_weight": self._kwargs["path_len_weight"],
+                    "broken_beams_weight": self._kwargs["broken_beams_weight"],
+                    "zx_stretch": self._kwargs["zx_stretch"],
+                    "gravity": self._kwargs["gravity"],
+                },
             )
             self.infinity_replace = {}
             self.candidates.append(candidate_path)
@@ -953,6 +952,7 @@ class CompileManager:
             s_pats=self.s_pats,
             t_pats=self.t_pats,
             nx_cycles=self.nx_cycles,
+            priority_ports=self._kwargs["priority_ports"],
         )
         logger.info("├── Pre-generating queue.")
         logger.info("│   └── Queue (length): %s", len(self.queue))
@@ -1015,7 +1015,7 @@ class CompileManager:
             exempt_coords = {self.mgraph.g.nodes[i]["coords"] for i in mgraph_ids}
 
             taken_coords_pruned = self.mgraph.taken_coords - exempt_coords
-            for coord in p[1:]:
+            for coord in p:
                 if coord in taken_coords_pruned:
                     rm_ids.add(i)
                     rm_coords.add(coord)
@@ -1094,7 +1094,6 @@ class CompileManager:
 
     def _scan_for_twins(self, p: list[int]) -> tuple[list[int], list[int]]:
         """Scan for twins arising naturally as part of a path."""
-        # self.u_twins, self.v_twins = self.mgraph.scan_for_twins(p, self.u_zx_type, self.v_zx_type)
 
         # Each end is returned as twin by default
         self.u_twins, self.v_twins = ([*self.mgraph_u_ids, p[0]], [*self.mgraph_v_ids, p[-1]])
@@ -1104,7 +1103,7 @@ class CompileManager:
             return
 
         # Exhaust u_twins in path unless edge is cross
-        if self.u_infinity_p != [-1]:
+        if self.u_infinity_p != [-1] or self.is_cross:
             forbid_coords = self.p_coords_no_u | self.mgraph.get_flat_infinity_coords(
                 skip_ids=tuple([self.mgraph_u_ids])
             )

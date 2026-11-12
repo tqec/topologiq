@@ -33,8 +33,8 @@ GRAPH_NAME = "computation"
 # Z_STRETCH [int, positive]: Increase lengths of some paths along Z-axiS.
 PATH_LEN_WEIGHT: int = -1
 BROKEN_BEAMS_WEIGHT: int = -1
-Z_STRETCH: int = 0
-GRAVITY: int = 0
+ZX_STRETCH: int = 2
+GRAVITY: int = 3
 
 # FIRST ID SELECTION STRATEGY
 # Strategy to select the ID of the first spider to process.
@@ -54,15 +54,12 @@ FIRST_ID_STRATEGY = "first-spider"
 # - bfs-layers: BFS per layers (ZX rows) in the graph, with some modifications to not miss out on early layers.
 # - tfs: A modified BFS that traverses the central qubit and places T- and S-gates before traversing the rest of the graph.
 GRAPH_TRAVERSE_MODE = "bfs-cross"
+PRIORITY_PORTS = False
 
 # ENFORCE INPUTS/OUTPUTS (I/O)
 # If active, inputs get an infinity path downwards and outputs an infinity path upwards.
 # Helpful to ensure inputs and outputs are accessible in time.
 ENFORCE_IO = True
-
-# USE INPUT GRAPH STRUCTURE
-# If active, value function will use the structure of the input ZX graph to nudge placements
-USE_INPUT_GRAPH_STRUCTURE = True
 
 # DEBUG MODE
 # Enables logging and visualisations.

@@ -80,7 +80,7 @@ def pack_iter_meta(
 
     # Get distance between target and gravity point
     d_v_to_centre = get_distance_to_gravity_point(
-        mgraph, v, p, nx_cycles=nx_cycles, to_mgraph_ids=to_mgraph_ids
+        mgraph, u, v, p, nx_cycles=nx_cycles, to_mgraph_ids=to_mgraph_ids
     )
 
     # Package info of source and target needed in the value function

@@ -22,10 +22,10 @@ from topologiq.kwargs import (
     GRAVITY,
     PATH_LEN_WEIGHT,
     POST_PROCESS,
+    PRIORITY_PORTS,
     SEED,
     UNIQUE_RUN_ID,
-    USE_INPUT_GRAPH_STRUCTURE,
-    Z_STRETCH,
+    ZX_STRETCH,
 )
 
 
@@ -51,7 +51,7 @@ def check_assemble_kwargs(**kwargs) -> dict[str, any]:
         kwargs = {
             "path_len_weight": PATH_LEN_WEIGHT,
             "broken_beams_weight": BROKEN_BEAMS_WEIGHT,
-            "z_stretch": Z_STRETCH,
+            "zx_stretch": ZX_STRETCH,
             "gravity": GRAVITY,
             "first_id_strategy": (
                 FIRST_ID_STRATEGY
@@ -59,8 +59,8 @@ def check_assemble_kwargs(**kwargs) -> dict[str, any]:
                 else switch_first_spider_strategy[kwargs["graph_traverse_mode"]]
             ),
             "graph_traverse_mode": GRAPH_TRAVERSE_MODE,
+            "priority_ports": PRIORITY_PORTS,
             "enforce_io": ENFORCE_IO,
-            "use_input_graph_structure": USE_INPUT_GRAPH_STRUCTURE,
             "debug": DEBUG,
             "first_cube": FIRST_CUBE,
             "animate": ANIMATE,
@@ -73,8 +73,8 @@ def check_assemble_kwargs(**kwargs) -> dict[str, any]:
             kwargs["path_len_weight"] = PATH_LEN_WEIGHT
         if "broken_beams_weight" not in kwargs:
             kwargs["broken_beams_weight"] = BROKEN_BEAMS_WEIGHT
-        if "z_stretch" not in kwargs:
-            kwargs["z_stretch"] = Z_STRETCH
+        if "zx_stretch" not in kwargs:
+            kwargs["zx_stretch"] = ZX_STRETCH
         if "gravity" not in kwargs:
             kwargs["gravity"] = GRAVITY
         if "first_id_strategy" not in kwargs:
@@ -85,10 +85,10 @@ def check_assemble_kwargs(**kwargs) -> dict[str, any]:
             )
         if "graph_traverse_mode" not in kwargs:
             kwargs["graph_traverse_mode"] = GRAPH_TRAVERSE_MODE
+        if "priority_ports" not in kwargs:
+            kwargs["priority_ports"] = PRIORITY_PORTS
         if "enforce_io" not in kwargs:
             kwargs["enforce_io"] = ENFORCE_IO
-        if "use_input_graph_structure" not in kwargs:
-            kwargs["use_input_graph_structure"] = USE_INPUT_GRAPH_STRUCTURE
         if "debug" not in kwargs:
             kwargs["debug"] = DEBUG
         if "first_cube" not in kwargs:

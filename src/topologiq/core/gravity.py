@@ -13,6 +13,7 @@ from topologiq.utils.euclidean import get_euclidean
 
 def get_distance_to_gravity_point(
     mgraph: MetaGraph,
+    u: int,
     v: int,
     p: list[int],
     nx_cycles: list[list[int]] | None,
@@ -39,18 +40,28 @@ def get_distance_to_gravity_point(
         z_mean: float = np.mean(list(mgraph.taken_coords_by_axis["z"]))
         centre_coords: tuple[float, float, float] = (x_mean, y_mean, z_mean)
     else:
-        cycle_coords = []
+        gravity_id = None
         for cycle in nx_cycles:
             if v in cycle:
-                for i in cycle:
-                    i_coords = [mgraph.g.nodes[k]["coords"] for k in to_mgraph_ids[i]]
-                    cycle_coords.extend(i_coords)
-                cycle_coords = np.array(cycle_coords)
-                x_mean: float = np.mean(cycle_coords[:, 0])
-                y_mean: float = np.mean(cycle_coords[:, 1])
-                z_mean: float = np.mean(cycle_coords[:, 2])
+                for k, i in enumerate(cycle):
+                    if i in [u, v]:
+                        continue
+                    # If false then hasn't been placed
+                    placed = to_mgraph_ids[i] != []
+                    if placed:
+                        pre_id = cycle[-1] if k == 0 else cycle[k - 1]
+                        post_id = cycle[0] if k == len(cycle) - 1 else cycle[k + 1]
+                        if to_mgraph_ids[pre_id] == [] or to_mgraph_ids[post_id] == []:
+                            gravity_id = i
+                if gravity_id is not None:
+                    centre_coords = np.array(
+                        np.array([mgraph.g.nodes[k]["coords"] for k in to_mgraph_ids[gravity_id]])
+                    )
+                    x_mean: float = np.mean(centre_coords[:, 0])
+                    y_mean: float = np.mean(centre_coords[:, 1])
+                    z_mean: float = np.mean(centre_coords[:, 2])
                 break
-        if len(cycle_coords) == 0:
+        if gravity_id is None:
             x_mean: float = np.mean(list(mgraph.taken_coords_by_axis["x"]))
             y_mean: float = np.mean(list(mgraph.taken_coords_by_axis["y"]))
             z_mean: float = np.mean(list(mgraph.taken_coords_by_axis["z"]))

@@ -70,6 +70,7 @@ if __name__ == "__main__":
         if graph_name in ["steane", "hadamard_mess"]:
             num_patch = 3
             kwargs["graph_traverse_mode"] = "bfs-cycles"
+            kwargs["priority_ports"] = True
         else:
             num_patch = 3 if graph_name == "ghz" else 2
             kwargs["graph_traverse_mode"] = "bfs-layers"

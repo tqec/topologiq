@@ -394,7 +394,6 @@ def steane(draw_graph: bool = False, use_bialgebra=True) -> BaseGraph | GraphS:
 
     if use_bialgebra:
         apply_bialgebra(zx_graph)
-        zx.simplify.id_simp(zx_graph)
     zx_graph = zx_graph.copy()
 
     # Draw if needed
@@ -402,24 +401,24 @@ def steane(draw_graph: bool = False, use_bialgebra=True) -> BaseGraph | GraphS:
         zx.draw(zx_graph, labels=True)
 
     # Re-organise rows
-    # shift_pos = {
-    # 0: {"q": 0, "r": 0},
-    # 1: {"q": 2, "r": 6},
-    # 3: {"q": 4, "r": None},
-    # 4: {"q": 5, "r": None},
-    # 5: {"q": 0, "r": None},
-    # 9: {"q": 2, "r": None},
-    # 10: {"q": 4, "r": None},
-    # 11: {"q": 6, "r": 0},
-    # 12: {"q": 2, "r": 4},
-    # 13: {"q": 2, "r": 2},
-    # 14: {"q": 5, "r": 2},
-    # }
-    # for k, v in shift_pos.items():
-    # if v["q"] is not None:
-    # zx_graph.set_qubit(k, v["q"])
-    # if v["r"] is not None:
-    # zx_graph.set_row(k, v["r"])
+    #shift_pos = {
+        #0: {"q": 0, "r": 0},
+        #1: {"q": 2, "r": 6},
+        #3: {"q": 4, "r": None},
+        #4: {"q": 5, "r": None},
+        #5: {"q": 0, "r": None},
+        #9: {"q": 2, "r": None},
+        #10: {"q": 4, "r": None},
+        #11: {"q": 6, "r": 0},
+        #12: {"q": 2, "r": 4},
+        #13: {"q": 2, "r": 2},
+        #14: {"q": 5, "r": 2},
+    #}
+    #for k, v in shift_pos.items():
+        #if v["q"] is not None:
+            #zx_graph.set_qubit(k, v["q"])
+        #if v["r"] is not None:
+            #zx_graph.set_row(k, v["r"])
 
     return zx_graph
 
