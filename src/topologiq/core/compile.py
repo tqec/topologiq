@@ -991,9 +991,9 @@ class CompileManager:
                     self.base_graph_twins[k].extend(list(new_twins))
                 else:
                     self.base_graph_twins[k] = list(new_twins)
-                for twin_id in new_twins:
-                    self.qubits[twin_id] = self.aug_zx.qubits[k]
-                    self.rows[twin_id] = self.aug_zx.rows[k]
+                for i, twin_id in enumerate(new_twins):
+                    self.qubits[twin_id] = self.aug_zx.qubits[k] + (0.3 * (i + 1))
+                    self.rows[twin_id] = self.aug_zx.rows[k] + (0.3 * (i + 1))
                     self.phases[twin_id] = 0
 
     def _purge_infinity_coords(self):

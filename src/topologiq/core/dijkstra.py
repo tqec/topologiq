@@ -42,7 +42,6 @@ def multi_source_dijkstra_path(
             If cutoff is provided, only return paths with summed weight <= cutoff.
         node_coords: The coordinates of all nodes in `g`.
         forbid_coords: A set with coordinates to avoid.
-        e_types: The types of all edges in `g`.
         hdm: Whether the path being search has a Hadamard.
 
     Returns:
@@ -101,7 +100,6 @@ def multi_source_dijkstra(
         node_coords: The coordinates of all nodes in `g`.
         forbid_coords: A set with coordinates to avoid.
         forbid_paths: A list of paths to avoid.
-        e_types: The types of all edges in `g`.
         hdm: Whether the path being search has a Hadamard.
         target_ids: A set with an arbitrary number of IDs that can act as target.
         target_zx_type: The ZX type of the target ID.
