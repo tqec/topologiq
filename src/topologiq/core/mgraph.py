@@ -11,6 +11,8 @@ Usage:
 
 """
 
+from __future__ import annotations
+
 import logging
 from dataclasses import dataclass
 
@@ -22,12 +24,67 @@ from mpl_toolkits.mplot3d.art3d import Line3DCollection
 
 from topologiq.core.blocks import ZXBlock, ZXBlockRegistry
 from topologiq.utils.classes import StandardCoord
+from topologiq.utils.file import (
+    check_mgraph_in_store,
+    retrieve_mgraph_from_store,
+    save_mgraph_to_store,
+)
 from topologiq.utils.time import datetime_manager
 
 ##########
 # LOGGER #
 ##########
 logger = logging.getLogger(__name__)
+
+
+########################
+# LEAN MGRAPH REGISTRY #
+########################
+class MetaGraphManager:
+    """Manager to create or retrieve MetaGraphs."""
+
+    def __init__(
+        self, num_patch_x: int, num_patch_y: int, num_patch_z: int, force_gen: bool = False
+    ):
+        """Initialise MGRAPH manager with a single MGRAPH instance."""
+
+        # Start timer
+        self.t_1, self.duration = datetime_manager()
+
+        # Update user
+        logger.info("INITIALISING MGRAPH.")
+        logger.info("├── %s-by-%s patches, by-%s rounds.", num_patch_x, num_patch_y, num_patch_z)
+
+        # Init foundational atributes
+        self.num_patch_x = num_patch_x
+        self.num_patch_y = num_patch_y
+        self.num_patch_z = num_patch_z
+        self.force_gen = force_gen
+
+        # MGRAPH
+        self.get_create()
+
+        # End timer
+        _, self.duration = datetime_manager(t_1=self.t_1)
+
+        # Update user
+        logger.info("├── %s.", self.mgraph.g)
+        logger.info("└─ %ss.\n", self.duration)
+
+    def get_create(self):
+        """Retrieve an existing MetaGraph or create a new one."""
+        # Retrieve from store if available
+        if self.force_gen is False:
+            if check_mgraph_in_store(self.num_patch_x, self.num_patch_y, self.num_patch_z) is True:
+                self.mgraph = retrieve_mgraph_from_store(
+                    self.num_patch_x, self.num_patch_y, self.num_patch_z
+                )
+                return
+
+        # Create if not available from store or generation is explicitly requested
+        self.mgraph = MetaGraph(
+            num_patch_x=self.num_patch_x, num_patch_y=self.num_patch_y, num_patch_z=self.num_patch_z
+        )
 
 
 ########################
@@ -44,16 +101,9 @@ class MetaGraph:
 
     def __init__(self, num_patch_x: int, num_patch_y: int, num_patch_z: int):
         """Initialise with empty NX graph."""
-        # Start timer
-        self.t_1, self.duration = datetime_manager()
-
-        # Update user
-        logger.info("INITIALISING MGRAPH.")
-        logger.info("├── %s-by-%s patches, by-%s rounds.", num_patch_x, num_patch_y, num_patch_z)
-
-        # Internalise state for facilitated access
+        # Init foundational attributes
         self.g = nx.Graph()
-        self.bounds = GraphBounds(x=num_patch_x - 1, y=num_patch_y - 1, z=num_patch_z)
+        self.bounds = GraphBounds(x=num_patch_x - 1, y=num_patch_y - 1, z=2)
         self.src_coords: StandardCoord = (0, 0, 0)
 
         # Initialise `ZXBlock` registry
@@ -94,12 +144,12 @@ class MetaGraph:
         # Keep a template MGRAPH (used for enlarging MGRAPH)
         self.create_expansion_template()
 
-        # End timer
-        _, self.duration = datetime_manager(t_1=self.t_1)
+        # Increase height of MGRAPH until target Z is reached
+        while self.bounds.z < num_patch_z:
+            self.expand_mgraph()
 
-        # Update user
-        logger.info("├── %s.", self.g)
-        logger.info("└─ %ss.\n", self.duration)
+        # Save to permanent memory for repeat usage
+        save_mgraph_to_store(self, num_patch_x, num_patch_y, num_patch_z)
 
     def node_maker(self):
         """Fill graph with all possible nodes in all possible coordinates."""
@@ -227,6 +277,7 @@ class MetaGraph:
         # Update top nodes
         self.max_z = self.bounds.z - 1
         self.top_ids = {i for i, c in expansion_mgraph.nodes(data="coords") if c[2] == self.max_z}
+        self.define_infinity()
 
     def update_simple_edges(self):
         """Get a list of edge pairs containing no Hadamard edges."""

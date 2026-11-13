@@ -6,6 +6,9 @@
 **/data/*.csv
 **pending_**.py
 
+# Local storage
+assets/mgraph
+
 # Outputs
 /output/
 **/output

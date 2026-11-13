@@ -5,7 +5,7 @@ from pathlib import Path
 
 from topologiq.core.bgraph import BlockGraph
 from topologiq.core.compile import CompileManager
-from topologiq.core.mgraph import MetaGraph
+from topologiq.core.mgraph import MetaGraphManager
 from topologiq.input.zx_manager import ZXGraphManager
 from topologiq.utils.log import setup_logging
 
@@ -76,8 +76,10 @@ if __name__ == "__main__":
             kwargs["graph_traverse_mode"] = "bfs-layers"
 
         # Create MGRAPH
-        mgraph = MetaGraph(num_patch_x=num_patch, num_patch_y=num_patch, num_patch_z=9)
-        # mgraph.vis_3d()
+        mgraph_manager = MetaGraphManager(
+            num_patch_x=num_patch, num_patch_y=num_patch, num_patch_z=9
+        )
+        mgraph = mgraph_manager.mgraph
 
         # PyZX -> AugmentedZXGraph
         zx_graph_manager = ZXGraphManager()
