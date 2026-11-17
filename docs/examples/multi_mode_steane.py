@@ -1,4 +1,10 @@
-"""Example of how to use Topologiq to perform LS with predefined PyZX graphs."""
+"""Example of how to use Topologiq to perform LS using different LS modes.
+
+This script performs LS on a specific circuit (a Steane encoding) using slightly different
+configurations, which in turn enable a relatively broad range of outputs applicable to
+different needs.
+
+"""
 
 import sys
 from pathlib import Path
@@ -25,7 +31,10 @@ if str(REPO_ROOT) not in sys.path:
 # KWARGS #
 ##########
 # Only give KWARGs that deviate from defaults (see `./src/topologiq/kwargs.py` for defaults).
-kwargs = {"debug": 2, "graph_traverse_mode": "bfs-cycles"}
+kwargs = {
+    "debug": 2,  # Prompts visualisation on each finalised run.
+    "graph_traverse_mode": "bfs-cycles",  # Cyclical BFS matching the structure of a Steane
+}
 
 ###########
 # LOGGING #
@@ -40,23 +49,43 @@ if __name__ == "__main__":
     graph_name = "steane"
     pyzx_graph = steane(draw_graph=False)
 
-    # Determine number of patches to run on each iteration
-    num_patch_to_try = [3, 5, 7]
+    # Modes
+    modes = {
+        "closed": {
+            "num_patch": 3,  # Enforce minimal surface
+            "priority_ports": True,  # Resolve ports as part of cycles
+            "zx_stretch": 2,  # Follow structure of ZX graph
+            "enforce_io": False,  # Resolve ports anywhere
+        },
+        "open": {
+            "num_patch": 7,  # Pseudo-open search (bounds large enough so cubes do not end up against walls)
+            "priority_ports": False,  # Resolve ports at the very end
+            "zx_stretch": 0,  # Do NOT follow structure of ZX graph
+            "enforce_io": False,  # Resolve ports anywhere
+        },
+        "enforce_io": {
+            "num_patch": 4,  # Minimal surface achieved thus far for this particular mode
+            "priority_ports": True,  # Resolve ports at the very end
+            "zx_stretch": 2,  # Do NOT follow structure of ZX graph
+            "enforce_io": True,  # Ensure ports are accessible from below (inputs) or above (outputs)
+        },
+    }
+    # A few notes of relevance:
+    #  - ZX graph structure strong influences build: minimal surfaces will unlikely work without a positive `zx_stretch`.
+    #  - Topologiq is optimised for reduced volume given minimal surface: pseudo-open searches will increase runtimes.
 
     # Loop over num
-    for num_patch in num_patch_to_try:
+    for config in modes.values():
         # Update user
+        num_patch = config["num_patch"]
         print(
             f"\n#####################\nGRAPH NAME: {graph_name}. NUM PATCHES: {num_patch}-by-{num_patch}. \n#####################"
         )
 
         # Modify KWARGs as applicable to `num_patches`
-        if num_patch == 3:
-            kwargs["priority_ports"] = True
-            kwargs["zx_stretch"] = 2
-        else:
-            kwargs["priority_ports"] = False
-            kwargs["zx_stretch"] = 0
+        kwargs["priority_ports"] = config["priority_ports"]
+        kwargs["zx_stretch"] = config["zx_stretch"]
+        kwargs["enforce_io"] = config["enforce_io"]
 
         # Create MGRAPH
         mgraph_manager = MetaGraphManager(

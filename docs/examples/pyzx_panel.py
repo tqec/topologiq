@@ -1,4 +1,14 @@
-"""Example of how to use Topologiq to perform LS with predefined PyZX graphs."""
+"""Example of how to use Topologiq to perform LS with predefined PyZX graphs.
+
+This script goes over a range of PyZX graphs. It perform LS using minimal space
+achieved thus far for the given circuit. The script uses, for the most, default config parameters
+available at `src/topologiq/kwargs.py`. In other words, most circuits are resolved using the
+exact-same configuration. The exception are the three circuits that are highly cyclical, which use
+a cyclical BFS (reduces volume relative to flatter layer-by-layer BFS visitation orders) and resolve
+ports with priority (since two of these circuits have many ports, resolving them quickly reduces the number
+of pending nodes).
+
+"""
 
 import sys
 from pathlib import Path
@@ -67,7 +77,7 @@ if __name__ == "__main__":
         encoding_fx = getattr(pyzx_graphs, graph_name)
         pyzx_graph = encoding_fx(draw_graph=False)
         num_patch = 2
-        if graph_name in ["steane", "hadamard_mess"]:
+        if graph_name in ["steane", "hadamard_mess", "split_loops"]:
             num_patch = 3
             kwargs["graph_traverse_mode"] = "bfs-cycles"
             kwargs["priority_ports"] = True

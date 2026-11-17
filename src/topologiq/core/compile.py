@@ -174,7 +174,7 @@ class CompileManager:
             self.mgraph,
             self.mgraph.infinity_subgraph,
             mgraph_u_ids=[mgraph_id],
-            top_infinity=self._set_top_infinity(u=self.first_id),
+            top_infinity=self._set_infinity_policy(u=self.first_id),
         )
         if self.v_infinity_p == []:
             raise ValueError("No infinity path for first block.")
@@ -435,7 +435,7 @@ class CompileManager:
         if len(clashes) > 0:
             skip_ids = set(self.mgraph_u_ids) | set(self.mgraph_v_ids)
             return self.id_replace_conflict_infinity(
-                p, clashes=clashes, skip_ids=skip_ids, include_alt_path=False
+                p, clashes=clashes, skip_ids=skip_ids, include_alt_path=False, rm_conflict_u_v="u_v"
             )
 
         return True
@@ -467,7 +467,7 @@ class CompileManager:
                 self.mgraph.infinity_subgraph,
                 mgraph_u_ids=self.v_twins if self.is_cross is True else [p[-1]],
                 forbid_coords=forbid_coords,
-                top_infinity=self._set_top_infinity(v=p[-1]),
+                top_infinity=self._set_infinity_policy(v=p[-1]),
             )
             if self.v_infinity_p in ([], prev_p):
                 return False
@@ -496,7 +496,10 @@ class CompileManager:
             # Update forbidden coords if path clashes exist
             pre_alt_p = None
             if new_clashes:
+                go_out = True
                 for i, coords in self.mgraph.infinity_coords.items():
+                    if i in [*self.mgraph_u_ids, *self.mgraph_v_ids]:
+                        continue
                     i_clashes = v_inf_coords & set(coords)
                     joint_clashes = forbid_coords | new_clashes | v_inf_coords | i_clashes
                     if len(i_clashes) > 0:
@@ -507,16 +510,18 @@ class CompileManager:
                             self.mgraph.infinity_subgraph,
                             mgraph_u_ids=self.to_mgraph_ids[i_zx],
                             forbid_coords=joint_clashes | forbid_other,
-                            top_infinity=self._set_top_infinity(u=self.u, v=self.v),
+                            top_infinity=self._set_infinity_policy(u=self.u, v=self.v),
                         )
                         if alt_p == pre_alt_p:
                             break
 
                         if alt_p != []:
                             self.infinity_replace[i] = alt_p
-                            return True
                         else:
                             forbid_coords.update(new_clashes)
+                            go_out = False
+                if go_out is True:
+                    return True
 
             else:
                 # Check standard edges for second infinity
@@ -527,7 +532,7 @@ class CompileManager:
                         self.mgraph.infinity_subgraph,
                         mgraph_u_ids=[p[-1]] if self.is_cross is False else self.v_twins,
                         forbid_coords=forbid_coords | v_inf_coords_no_u,
-                        top_infinity=self._set_top_infinity(
+                        top_infinity=self._set_infinity_policy(
                             u=(self.v if self.is_cross is False else None)
                         ),
                     )
@@ -570,9 +575,46 @@ class CompileManager:
                     self.mgraph.infinity_subgraph,
                     mgraph_u_ids=self.u_twins,
                     forbid_coords=self.forbid_coords,
-                    top_infinity=self._set_top_infinity(u=self.u),
+                    top_infinity=self._set_infinity_policy(u=self.u),
                 )
                 if self.u_infinity_p in ([], prev_p):
+                    u_infinity_p_wild_card = get_infinity_p(
+                        self.mgraph,
+                        self.mgraph.infinity_subgraph,
+                        mgraph_u_ids=self.u_twins,
+                        forbid_coords=self.p_coords_no_u,
+                        top_infinity=self._set_infinity_policy(u=self.u),
+                    )
+                    wild_infinity_coords = self.mgraph.get_p_coords(u_infinity_p_wild_card[1:])
+                    if u_infinity_p_wild_card == []:
+                        return False
+                    else:
+                        # xyz
+                        go_out = True
+                        for i, coords in self.mgraph.infinity_coords.items():
+                            if i in [*self.mgraph_u_ids, *self.mgraph_v_ids]:
+                                continue
+                            i_clashes = wild_infinity_coords & set(coords)
+                            joint_clashes = self.p_coords_no_u | i_clashes
+                            if len(i_clashes) > 0:
+                                i_zx = self.to_zx_ids[i]
+                                alt_p = get_infinity_p(
+                                    self.mgraph,
+                                    self.mgraph.infinity_subgraph,
+                                    mgraph_u_ids=self.to_mgraph_ids[i_zx],
+                                    forbid_coords=joint_clashes
+                                    | self.mgraph.get_flat_infinity_coords(
+                                        skip_ids=self.to_mgraph_ids[i_zx]
+                                    ),
+                                    top_infinity=self._set_infinity_policy(u=self.u, v=self.v),
+                                )
+                                if alt_p != []:
+                                    self.infinity_replace[i] = alt_p
+                                else:
+                                    go_out = False
+                    if go_out is True:
+                        self.u_infinity_p = u_infinity_p_wild_card
+                        return True
                     return False
 
                 # Check for overlaps with other infinity paths
@@ -584,7 +626,10 @@ class CompileManager:
                 # Identify & try resolving conflicts if clashes exist
                 if len(new_clashes) > 0:
                     _ = self.id_replace_conflict_infinity(
-                        self.u_infinity_p, forbid_coords=self.forbid_coords, clashes=new_clashes
+                        self.u_infinity_p,
+                        forbid_coords=self.forbid_coords,
+                        clashes=new_clashes,
+                        rm_conflict_u_v="v",
                     )
 
         return True
@@ -749,6 +794,7 @@ class CompileManager:
         clashes: set[StandardCoord] = set(),
         skip_ids: set[int] = set(),
         include_alt_path: bool = True,
+        rm_conflict_u_v: str = "",
     ):
         """Identify and replace the specific source of a conflict between a path and infinity paths."""
         # Identify the conflicting infinity
@@ -767,7 +813,44 @@ class CompileManager:
 
         # Replace infinity path for conflicting ID if path is possible
         if conflict_id is not None and len(alt_path) > 1:
+            # OPTIONAL. Delete pre-existing u or v infinity if alt_path clashes against them
+            # Note. Block runs only if method is called prior to checking infinity coords for u and v
+            #   if u and v are possible for a given path, they'll be replaced later in the process.
+            if "u" in rm_conflict_u_v or "v" in rm_conflict_u_v:
+                alt_path_coords = self.mgraph.get_p_coords(alt_path)
+                if "u" in rm_conflict_u_v:
+                    u_clashes = (
+                        set(self.mgraph.infinity_coords[self.mgraph_u_ids[0]]) & alt_path_coords
+                    )
+                    if u_clashes:
+                        alt_u_infinity_p = get_infinity_p(
+                            self.mgraph,
+                            self.mgraph.infinity_subgraph,
+                            mgraph_u_ids=self.u_twins,
+                            forbid_coords=self.forbid_coords
+                            | u_clashes
+                            | self.mgraph.get_flat_infinity_coords(
+                                skip_ids=tuple(self.mgraph_u_ids)
+                            )
+                            | self.p_coords_no_u,
+                            top_infinity=False,
+                        )
+                        if alt_u_infinity_p != []:
+                            self.mgraph.infinity_coords[self.mgraph_u_ids[0]] = [
+                                self.mgraph.g.nodes[i]["coords"] for i in alt_u_infinity_p
+                            ]
+
+                        if alt_u_infinity_p == []:
+                            return False
+                if "v" in rm_conflict_u_v:
+                    v_clashes = (
+                        set(self.mgraph.infinity_coords[self.mgraph_v_ids[0]]) & alt_path_coords
+                    )
+                    if v_clashes:
+                        del self.mgraph.infinity_coords[self.mgraph_v_ids[0]]
+
             new_clashes = replace_conflict_infinity(
+                self.mgraph,
                 p,
                 conflict_id,
                 alt_path,
@@ -957,15 +1040,44 @@ class CompileManager:
         logger.info("├── Pre-generating queue.")
         logger.info("│   └── Queue (length): %s", len(self.queue))
 
-    def _set_top_infinity(self, u: int | None = None, v: int | None = None) -> bool:
+    def _set_infinity_policy(self, u: int | None = None, v: int | None = None) -> bool:
         if v is not None:
             if self.v in self.inputs:
                 return False
-            elif self.v in self.t_pats and self.mgraph.g.nodes[v]["coords"][-1] != 0:
+            if self.v in self.t_pats and self.mgraph.g.nodes[v]["coords"][-1] != 0:
                 return False
+            if self._kwargs["enforce_io"] is False:
+                if v in self.base_graph or v in self.to_zx_ids:
+                    if self.pending[self.v] <= 2 and self.is_cross is False:
+                        last_ids = [
+                            i
+                            for i in self.base_graph.neighbors(
+                                v if v in self.base_graph else self.to_zx_ids[v]
+                            )
+                            if i not in self.complete_ids and i != self.u
+                        ]
+                        if len(last_ids) == 1:
+                            last_neigh_id = last_ids[0]
+                            if self.base_graph.nodes[last_neigh_id]["zx_block"].zx_type == "O":
+                                return False
+
         if u is not None:
             if u in self.inputs:
                 return False
+            if self._kwargs["enforce_io"] is False:
+                if u in self.to_zx_ids or u in self.base_graph:
+                    if self.pending[u] <= 2 and self.is_cross is False:
+                        last_ids = [
+                            i
+                            for i in self.base_graph.neighbors(
+                                u if u in self.base_graph else self.to_zx_ids[u]
+                            )
+                            if i not in self.complete_ids and i != self.v
+                        ]
+                        if len(last_ids) == 1:
+                            last_neigh_id = last_ids[0]
+                            if self.base_graph.nodes[last_neigh_id]["zx_block"].zx_type == "O":
+                                return False
         return True
 
     def _update_trackers(self, update_duplicates: bool = False):
@@ -1003,7 +1115,10 @@ class CompileManager:
             for i in self.base_graph.nodes
             if (i not in self.inputs and i not in self.outputs and self.pending[i] <= 0)
         }
-        self.mgraph.purge_infinity_coords(rm_ids)
+        mgraph_rm_ids = set()
+        [mgraph_rm_ids.update(self.to_mgraph_ids[i]) for i in rm_ids]
+
+        self.mgraph.purge_infinity_coords(mgraph_rm_ids)
 
     def _check_replace_infinities(self):
         """Check for infinity paths that need replacement and replace."""
@@ -1040,7 +1155,7 @@ class CompileManager:
                     self.mgraph.infinity_subgraph,
                     mgraph_u_ids=[i],
                     forbid_coords=forbid_coords,
-                    top_infinity=self._set_top_infinity(u=bgraph_id),
+                    top_infinity=self._set_infinity_policy(u=bgraph_id),
                 )
 
                 # Check for overlaps with other infinity paths
@@ -1054,10 +1169,15 @@ class CompileManager:
         """Skip checks if non-applicable."""
         # Skip if only one completion left
         if self.pending[self.u if u_or_v == "u" else self.v] <= 1:
-            return True
+            if u_or_v == "u":
+                return True
+            if u_or_v == "v" and (self._kwargs["enforce_io"] is False or self.v_zx_type != "O"):
+                return True
 
         # Skip if target is Y or XZ (conditional)
-        if self.v_zx_type in ["Y", "XZ", "O"]:
+        if self.v_zx_type in ["Y", "XZ"] or (
+            self.v_zx_type == "O" and self._kwargs["enforce_io"] is False
+        ):
             if self.v_zx_type == "O":
                 if u_or_v == "v":
                     return True
@@ -1121,7 +1241,7 @@ class CompileManager:
                                 self.mgraph.infinity_subgraph,
                                 mgraph_u_ids=[i],
                                 forbid_coords=forbid_coords,
-                                top_infinity=self._set_top_infinity(u=self.u),
+                                top_infinity=self._set_infinity_policy(u=self.u),
                             )
                             if self.u_infinity_p != []:
                                 break
@@ -1147,7 +1267,7 @@ class CompileManager:
                     self.mgraph.infinity_subgraph,
                     self.mgraph_u_ids,
                     forbid_coords=forbid_coords,
-                    top_infinity=self._set_top_infinity(u=self.u),
+                    top_infinity=self._set_infinity_policy(u=self.u),
                 )
                 if second_infinity == []:
                     return True
@@ -1195,7 +1315,7 @@ class CompileManager:
                         self.mgraph.infinity_subgraph,
                         mgraph_u_ids=[twin_p[-1]],
                         forbid_coords=forbid_coords,
-                        top_infinity=self._set_top_infinity(u=self.u),
+                        top_infinity=self._set_infinity_policy(u=self.u),
                     )
 
                     if twin_infinity_p in ([], last_p):
@@ -1219,7 +1339,7 @@ class CompileManager:
                             forbid_coords=(
                                 forbid_coords | self.mgraph.get_p_coords(twin_infinity_p[1:])
                             ),
-                            top_infinity=self._set_top_infinity(u=self.u),
+                            top_infinity=self._set_infinity_policy(u=self.u),
                         )
                         if second_infinity == []:
                             break

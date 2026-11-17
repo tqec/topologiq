@@ -211,4 +211,4 @@ def replace_conflict_infinity(
 
     """
     mgraph.infinity_coords[conflict_id] = [mgraph.g.nodes[i]["coords"] for i in alt_path]
-    return mgraph.check_clash_infinity_coords(p, u_ids=mgraph_u_ids, v_ids=mgraph_v_ids)
+    return mgraph.check_infinity_clashes(p, u_ids=mgraph_u_ids, v_ids=mgraph_v_ids)
