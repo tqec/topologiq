@@ -122,9 +122,11 @@ class MetaGraph:
             "z": set(),
         }
         self.max_id, self.nxt_id, self.max_z = (0, 0, 0)
+        self.highest_block_z = 0
         self.block_coords: dict[tuple[StandardCoord, set[int]]] = {}
         self.simple_edges: set[tuple[int, int]] = set()
         self.infinity_coords: dict[int, list[StandardCoord]] = {}
+        self.infinity_coords_bottom: dict[int, list[StandardCoord]] = {}
         self.infinity_ids_top: set[int] = set()
         self.infinity_ids_bottom: set[int] = set()
         self.top_ids: set[int] = set()
@@ -233,7 +235,7 @@ class MetaGraph:
         self.expansion_template = self.g.copy()
         self.expansion_template_height = self.bounds.z
 
-    def expand_mgraph(self):
+    def expand_mgraph(self, extend_paths: bool = True):
         """Expand MGRAPH."""
         # Extract template into an expansion NX graph
         expansion_mgraph = self.expansion_template.copy()
@@ -265,7 +267,7 @@ class MetaGraph:
         # Join expansion template into primary MGRAPH
         self.g = nx.compose(self.g, expansion_mgraph)
 
-        # Connect top of original MGRAPH with bottom of expansion MGRAPG
+        # Connect top of original MGRAPH with bottom of expansion MGRAPH
         for i in self.top_ids:
             u_block = self.g.nodes[i]["zx_block"]
             u_coords = self.g.nodes[i]["coords"]
@@ -278,6 +280,19 @@ class MetaGraph:
         self.max_z = self.bounds.z - 1
         self.top_ids = {i for i, c in expansion_mgraph.nodes(data="coords") if c[2] == self.max_z}
         self.define_infinity()
+
+        # Extend infinity paths
+        if extend_paths is True:
+            self.extend_infinity_paths()
+
+    def extend_infinity_paths(self, flush_up: bool = False):
+        """Extend infinity paths to cover all time."""
+        for k, v in self.infinity_coords.items():
+            if v == []:
+                continue
+            last_x, last_y, last_z = v[-1]
+            for i in list(range(last_z + 1, self.max_z)):
+                self.infinity_coords[k].append((last_x, last_y, i))
 
     def update_simple_edges(self):
         """Get a list of edge pairs containing no Hadamard edges."""
@@ -376,6 +391,7 @@ class MetaGraph:
                         v,
                         e_type="SIMPLE",
                         taken=False,
+                        faux=False,
                         head_coords=None,
                         tail_coords=None,
                         kind=None,
@@ -388,6 +404,7 @@ class MetaGraph:
                         v,
                         e_type="HADAMARD",
                         taken=False,
+                        faux=False,
                         head_coords=None,
                         tail_coords=None,
                         kind=None,
@@ -418,6 +435,8 @@ class MetaGraph:
                 self.infinity_ids_top.discard(i)
             if i in self.infinity_ids_bottom:
                 self.infinity_ids_bottom.discard(i)
+            if i in self.top_ids:
+                self.top_ids.discard(i)
 
         if rm_below > 0:
             x, y, z = coords
@@ -567,6 +586,8 @@ class MetaGraph:
                 rm_below=rm_below,
             )
 
+        self.highest_block_z = max(self.highest_block_z, self.g.nodes[i]["coords"][-1])
+
     def add_to_taken(self, i: int):
         """Add coordinates to taken."""
         # Add ID to taken
@@ -581,20 +602,37 @@ class MetaGraph:
         self.taken_coords_by_axis["y"].add(y)
         self.taken_coords_by_axis["z"].add(z)
 
-    def add_to_infinity_coords(self, i, infinity_path_ids: list[int]):
+    def add_to_infinity_coords(self, i, infinity_path_ids: list[int], down_infinity: bool = False):
         """Add or replace infinity path for an arbitrary node."""
-        self.infinity_coords[i] = [self.g.nodes[i]["coords"] for i in infinity_path_ids]
+        if down_infinity is False:
+            self.infinity_coords[i] = [self.g.nodes[i]["coords"] for i in infinity_path_ids]
+        else:
+            self.infinity_coords_bottom[i] = [self.g.nodes[i]["coords"] for i in infinity_path_ids]
 
-    def purge_infinity_coords(self, rm_ids: set[int]):
+    def purge_infinity_coords(self, rm_ids: set[int], pending_ids=set()):
         """Remove infinity paths no longer needed."""
         # Remove infinity paths of completed nodes
         self.infinity_coords = {
-            i: p for i, p in self.infinity_coords.items() if (i not in rm_ids and p != [])
+            i: p
+            for i, p in self.infinity_coords.items()
+            if ((i not in rm_ids and p != []) or i in pending_ids)
         }
 
-    def get_flat_infinity_coords(self, skip_ids: tuple[int] = ()) -> set[StandardCoord]:
+    def get_flat_infinity_coords(
+        self, skip_ids: tuple[int] = (), bottom_infinities: bool = False
+    ) -> set[StandardCoord]:
         """Create a flat set containing all IDs across all infinity paths."""
-        return {coord for i, p in self.infinity_coords.items() for coord in p if i not in skip_ids}
+        if bottom_infinities is False:
+            return {
+                coord for i, p in self.infinity_coords.items() for coord in p if i not in skip_ids
+            }
+        else:
+            return {
+                coord
+                for i, p in self.infinity_coords_bottom.items()
+                for coord in p
+                if i not in skip_ids
+            }
 
     def check_infinity_clashes(
         self, p: list[int], u_ids: list[int] | None = None, v_ids: list[int] | None = None
@@ -602,17 +640,14 @@ class MetaGraph:
         """Check if an arbitrary path clashes against any path in infinity paths."""
         # Get path coords
         p_coords = {self.g.nodes[i]["coords"] for i in p}
-
         # Exclude applicable nodes
         skip_ids = []
         if u_ids is not None:
             skip_ids.extend(u_ids)
         if v_ids is not None:
             skip_ids.extend(v_ids)
-
         # Get flat infinity w/o source and target infinity paths
         flat_infinity = self.get_flat_infinity_coords(skip_ids=tuple(skip_ids))
-
         # Return intersection
         return flat_infinity & p_coords
 

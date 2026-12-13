@@ -55,11 +55,11 @@ def get_v_meta(
 
 def get_loop_meta(
     v: int, t_pats: dict[int, list[tuple[int, int]]], is_cross: bool
-) -> tuple[int, int]:
+) -> tuple[int, int, int]:
     """Update iteration meta defining iteration loop limits."""
     d = 2 if v in t_pats else 1
     max_d = 20 if is_cross is False else 1
-    return d, max_d
+    return d, d, max_d
 
 
 def pack_iter_meta(
@@ -73,10 +73,10 @@ def pack_iter_meta(
     """Pack relevant object characteristics into meta-dictionaries."""
 
     # Unpack incoming variable packs
-    types, qubits, rows, t_pats = zx_trackers
+    types, qubits, rows, inputs, t_pats = zx_trackers
     nx_cycles, _, to_mgraph_ids = graph_pack
-    u, u_infinity_p, u_twins = u_pack
-    v, v_infinity_p, v_twins = v_pack
+    u, u_infinity_p, u_twins, u_infinity_p_down = u_pack
+    v, v_infinity_p, v_twins, v_infinity_p_down = v_pack
 
     # Get distance between target and gravity point
     d_v_to_centre = get_distance_to_gravity_point(
@@ -90,6 +90,7 @@ def pack_iter_meta(
         "row": rows[u] if u in rows else None,
         "coords": mgraph.g.nodes[p[0]]["coords"],
         "infinity_p": u_infinity_p,
+        "infinity_p_down": u_infinity_p_down,
         "twins": u_twins,
         "d_to_centre": None,
     }
@@ -99,9 +100,10 @@ def pack_iter_meta(
         "row": rows[v] if v in rows else None,
         "coords": mgraph.g.nodes[p[-1]]["coords"],
         "infinity_p": v_infinity_p,
+        "infinity_p_down": v_infinity_p_down,
         "twins": v_twins,
         "d_to_centre": d_v_to_centre,
-        "force_down": True if v in t_pats else False,
+        "force_down": True if (v in t_pats or v in inputs) else False,
     }
 
     return u_meta, v_meta

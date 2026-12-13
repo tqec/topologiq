@@ -44,7 +44,7 @@ class BlockGraph:
     def __init__(
         self,
         mgraph: MetaGraph,
-        vis_data: dict[str, Any],
+        build_data: dict[str, Any],
         graph_name: str = "computation",
         verbose: bool = True,
         **kwargs,
@@ -59,9 +59,16 @@ class BlockGraph:
         # Direct assignations
         self.name = graph_name
         self.mgraph = mgraph
-        self.vis_data = vis_data
+        self.build_data = build_data
         self.verbose = verbose
         self._kwargs = kwargs
+
+        # Stat trackers
+        self.num_patch_x, self.num_patch_y = (None, None)
+        self.num_merges, self.num_physical_qubits = (None, None)
+
+        # Clean input/base ZX graph
+        self.extract_input_zx_graph()
 
         # Extract BGRAPH from MGRAPH
         self.extract_bgraph()
@@ -71,21 +78,28 @@ class BlockGraph:
         if self.verbose is True:
             logger.info("└─ %ss.\n", self.duration)
 
+    def extract_input_zx_graph(self):
+        """Create a clean input ZX graph from the received base_graph."""
+
+        self.input_zx_graph: nx.Graph = self.build_data["base_graph"].copy()
+        rm_edges = [(u, v) for u, v, faux in self.input_zx_graph.edges(data="faux") if faux is True]
+        self.input_zx_graph.remove_edges_from(rm_edges)
+
     def extract_bgraph(self):
         """Extract the BGRAPH from the MGRAPH."""
 
         # Extract MGRAPH subgraph with completed spiders/blocks and corresponding edges
         frozen_bgraph = self.mgraph.g.subgraph(self.mgraph.taken_ids)
-        unfrozen_bgraph = nx.Graph(frozen_bgraph)
+        self.bgraph = nx.Graph(frozen_bgraph)
 
         # Remove superflous edges
-        rm_edges = [(u, v) for u, v, taken in unfrozen_bgraph.edges(data="taken") if not taken]
+        rm_edges = [
+            (u, v)
+            for u, v, attrs in self.bgraph.edges(data=True)
+            if attrs["taken"] is False or attrs["faux"] is True
+        ]
         for u, v in rm_edges:
-            unfrozen_bgraph.remove_edge(u, v)
-
-        # Convert into a BGRAPH using the original ZX ids
-        taken_edges = [(u, v) for u, v, taken in self.mgraph.g.edges(data="taken") if taken is True]
-        self.bgraph = self.mgraph.g.edge_subgraph(taken_edges)
+            self.bgraph.remove_edge(u, v)
 
         # Infer pipe kinds
         for u, v in self.bgraph.edges:
@@ -96,15 +110,28 @@ class BlockGraph:
                 self.bgraph[u][v]["kind"] = pipe_kind
 
         # Calculate stats
-        self.stats()
+        self._get_volume()
 
-    def stats(self):
+    def get_stats(self, code_distance: int = 7):
         """Calculate key statistics about the BGRAPH."""
         if self.verbose is True:
             logger.info("├── Calculating BGRAPH stats.")
-        self.volume = len([i for i, b in self.bgraph.nodes(data="zx_block") if b.zx_type != "O"])
+
+        # Volume
+        self.verbose = False
+        self._get_volume()
+        self.verbose = True
+
+        # Surface
+        self._get_num_patches()
+
+        # Qubit counts
+        self._get_num_physical_qubits(code_distance=code_distance)
+
         if self.verbose is True:
             logger.info("│   └── Volume: %s.", self.volume)
+            logger.info("│   └── Num patches: %s-by-%s.", self.num_patch_x, self.num_patch_y)
+            logger.info("│   └── Num physical qubits: %s.", self.num_physical_qubits)
 
     def vis(self, embedded=False, is_final_vis=True):
         """Visualise the MGRAPH and BGRAPH."""
@@ -121,17 +148,17 @@ class BlockGraph:
             self.bgraph,
             self.mgraph.bounds,
             self.mgraph.infinity_coords,
-            self.vis_data["base_graph"],
-            self.vis_data["to_zx_ids"],
-            self.vis_data["complete_edges"],
-            self.vis_data["qubits"],
-            self.vis_data["rows"],
-            self.vis_data["phases"],
-            self.vis_data["curr_edge_ids"],
-            self.vis_data["is_cross"],
-            self.vis_data["msc_blocks"],
-            is_final_vis=self.vis_data["is_final_vis"],
-            iter_fail=self.vis_data["iter_fail"],
+            self.input_zx_graph,
+            self.build_data["to_zx_ids"],
+            self.build_data["complete_edges"],
+            self.build_data["qubits"],
+            self.build_data["rows"],
+            self.build_data["phases"],
+            self.build_data["curr_edge_ids"],
+            self.build_data["is_cross"],
+            self.build_data["msc_blocks"],
+            is_final_vis=self.build_data["is_final_vis"],
+            iter_fail=self.build_data["iter_fail"],
             overlay_layout_mode=overlay_layout_mode,
             pop_visualisation=self._kwargs["debug"] > 1 or is_final_vis,
             animate=self._kwargs["animate"],
@@ -147,3 +174,36 @@ class BlockGraph:
 
         # Return visualiser anyway
         return visualiser
+
+    def _get_volume(self):
+        """Calculate BGRAPH volume."""
+        if self.verbose is True:
+            logger.info("├── Calculating BGRAPH volume.")
+        self.volume = len([i for i, b in self.bgraph.nodes(data="zx_block") if b.zx_type != "O"])
+        if self.verbose is True:
+            logger.info("│   └── Volume: %s.", self.volume)
+
+    def _get_num_patches(self):
+        """Get the number of surface code patches across X and Y."""
+        self.num_patch_x, self.num_patch_y = (self.mgraph.bounds.x + 1, self.mgraph.bounds.y + 1)
+        self.num_patch_total = self.num_patch_x * self.num_patch_y
+
+    def _get_num_merges(self):
+        """Get the number of internal merges needed to connect all surface code patches."""
+        self.num_merges = 2 * self.num_patch_total - self.num_patch_x - self.num_patch_y
+
+    def _get_num_physical_qubits(self, code_distance: int = 7) -> int:
+        """Calculate the number of qubits a computation takes."""
+
+        if self.num_patch_total is None:
+            self._get_num_patches()
+
+        if self.num_merges is None:
+            self._get_num_merges()
+
+        self.num_physical_qubits = self.num_patch_total * (
+            2 * code_distance**2 - 1
+        ) + self.num_merges * (2 * code_distance + 1)
+
+        # def get_num_physical_qubits(bgraph: BlockGraph, code_distance: int = 11) -> int:
+        # """Calculate the number of qubits a computation takes."""

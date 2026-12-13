@@ -18,9 +18,10 @@ def queue_precalc(
     rows: dict[int, int],
     qubits: dict[int, int],
     inputs: list[int],
+    ordered_inputs: list[int],
     outputs: list[int],
     graph_traverse_mode: str,
-    other_first_ids: list[int] = [],
+    all_first_ids: list[int] = [],
     s_pats: dict[int, list[tuple[int, int] | None]] | None = None,
     t_pats: dict[int, list[tuple[int, int] | None]] | None = None,
     nx_cycles: list[list[int]] | None = None,
@@ -29,14 +30,15 @@ def queue_precalc(
     """Build queue using strategy defined in kwargs.
 
     Args:
-        g: The BlockGraph currently being built.
+        g: The base_graph for the current build.
         first_id: The spider ID at which to begin traversing (needed for some algorithms).
         rows: Spiders organised by row.
         qubits: Spiders organised by qubit.
         inputs: The inputs of the base graph.
+        ordered_inputs: The inputs of the base graph organised by proximity.
         outputs: The inputs of the base graph.
         graph_traverse_mode: The graph traversing strategy.
-        other_first_ids (optional): Other IDS to use as basis for queue (in BFS-layers strategy).
+        all_first_ids (optional): Other IDS to use as basis for queue (in BFS-layers strategy).
         s_pats (optional): A dictionary containing all IDs and edges in S-gate patterns.
         t_pats (optional): A dictionary containing all IDs and edges in T-gate patterns.
         nx_cycles (optional): Any previously identified cycles in graph if applicable.
@@ -63,15 +65,26 @@ def queue_precalc(
             g, first_id, inputs, outputs, nx_cycles, priority_ports=priority_ports
         )
 
-    # Layered BFS
+    # Layered BFS (multi-source BFS)
     if graph_traverse_mode == "bfs-layers":
         edge_queue = _queue_bfs_layers(
             g,
             first_id,
             qubits,
             rows,
-            inputs,
+            ordered_inputs,
             outputs,
+            s_pats=s_pats,
+            t_pats=t_pats,
+        )
+
+    # Layered BFS (circuit rows)
+    if graph_traverse_mode == "bfs-rows":
+        edge_queue = _queue_bfs_rows(
+            g,
+            first_id,
+            rows,
+            ordered_inputs,
             s_pats=s_pats,
             t_pats=t_pats,
         )
@@ -83,7 +96,7 @@ def queue_precalc(
             rows,
             qubits,
             inputs,
-            other_first_ids=other_first_ids,
+            all_first_ids=all_first_ids,
             s_pats=s_pats,
             t_pats=t_pats,
         )
@@ -108,7 +121,7 @@ def _queue_bfs_cross(
     """Build queue using a BFS with priority cross-edges strategy.
 
     Args:
-        g: The BlockGraph currently being built.
+        g: The base_graph for the current build.
         first_id: The spider ID at which to begin traversing (needed for some algorithms).
         edge_queue (optional): A pre-existing edge-queue with some edges already completed.
         standard_edges (optional): Pre-built NX BFS (avoids duplication if running in a different hander).
@@ -151,6 +164,115 @@ def _queue_bfs_cross(
     return edge_queue
 
 
+def _queue_bfs_rows(
+    g: nx.Graph,
+    first_id: int,
+    rows: dict[int, int],
+    ordered_inputs: list[int],
+    s_pats: dict[int, list[tuple[int, int] | None]] | None = None,
+    t_pats: dict[int, list[tuple[int, int] | None]] | None = None,
+) -> list[tuple[int, int]]:
+    """Build queue using a row by row graph traverse strategy.
+
+    Args:
+        g: The base_graph for the current build.
+        first_id: The spider ID at which to begin traversing (needed for some algorithms)
+        rows: Spiders with their respective row.
+        ordered_inputs: The inputs of the base graph organised by proximity.
+        all_first_ids (optional): Other IDS to use as basis for queue (in BFS-layers strategy).
+        s_pats (optional): A dictionary containing the edges of each S-gate pattern in base graph.
+        t_pats (optional): A dictionary containing the edges of each T-gate pattern in base graph.
+
+    Returns:
+        edge_queue: A list of (u, v) tuples to use as queue.
+
+    """
+    # Init empty edge queue and visited with first id
+    edge_queue = []
+    visited = set([first_id])
+    visited_edges = set()
+
+    # Resolve inputs > Find paths to all inputs
+    if len(ordered_inputs) > 1:
+        for n, v in enumerate(ordered_inputs):
+            if v not in visited:
+                if n == 0:
+                    continue
+                u = ordered_inputs[n - 1]
+
+                if ((u, v) not in visited_edges) and ((v, u) not in visited_edges):
+                    edge_queue.append((u, v))
+                    visited_edges.add((u, v))
+                    visited.add(v)
+
+    # Resolve Cliffords > Sort spiders by row
+    spiders_by_row: dict[int, list[int]] = {}
+    for k, r in rows.items():
+        if r in spiders_by_row:
+            spiders_by_row[r].append(k)
+        else:
+            spiders_by_row[r] = [k]
+
+    # Resolve Cliffords > Place spiders by row
+    ordered_rows = sorted(list(spiders_by_row))
+    for r in ordered_rows:
+        hold_cnots = []
+        spiders_in_row = spiders_by_row[r]
+        for v in spiders_in_row:
+            if v in s_pats or v in t_pats:
+                continue
+            neighs = g.neighbors(v)
+            for u in neighs:
+                if (u, v) in visited_edges or (v, u) in visited_edges:
+                    continue
+                if rows[u] < rows[v]:
+                    if u in visited:
+                        edge_queue.append((u, v))
+                        visited.add(v)
+                        visited_edges.add((u, v))
+                if rows[u] == rows[v]:
+                    hold_cnots.append((v, u))
+        if hold_cnots:
+            for u, v in hold_cnots:
+                if (u, v) in visited_edges or (v, u) in visited_edges:
+                    continue
+                if v in s_pats or v in t_pats:
+                    continue
+                edge_queue.append((u, v))
+                visited.add(v)
+                visited_edges.add((u, v))
+
+    # Inject S- and T patterns as soon as their base is accessible
+    shuffled_queue = []
+    for u, v in edge_queue:
+        if (u, v) not in shuffled_queue:
+            u_neigh_ids = g.neighbors(u)
+            t_base_id, s_base_id = (None, None)
+            for n_id in u_neigh_ids:
+                if n_id in t_pats:
+                    t_base_id = n_id
+                if n_id in s_pats:
+                    s_base_id = n_id
+            if t_base_id is not None:
+                if (u, t_base_id) not in shuffled_queue:
+                    shuffled_queue.append((u, t_base_id))
+                [shuffled_queue.append((t_u, t_v)) for t_u, t_v in t_pats[t_base_id]]
+                if (u, v) not in shuffled_queue:
+                    shuffled_queue.append((u, v))
+            elif s_base_id is not None:
+                if (u, v) not in shuffled_queue:
+                    shuffled_queue.append((u, v))
+                if (u, s_base_id) not in shuffled_queue:
+                    shuffled_queue.append((u, s_base_id))
+            else:
+                if (u, v) not in shuffled_queue:
+                    shuffled_queue.append((u, v))
+
+    # Exchange edge queue for shuffled version if needed
+    edge_queue = shuffled_queue
+    return edge_queue
+
+
 def _queue_bfs_layers(
     g: nx.Graph,
     first_id: int,
@@ -164,13 +286,13 @@ def _queue_bfs_layers(
     """Build queue using a row by row graph traverse strategy.
 
     Args:
-        g: The BlockGraph currently being built.
+        g: The base_graph for the current build.
         first_id: The spider ID at which to begin traversing (needed for some algorithms)
         qubits: Spiders with their respective qubit.
         rows: Spiders with their respective row.
         inputs: The inputs of the base graph.
         outputs: The outputs of the base graph.
-        other_first_ids (optional): Other IDS to use as basis for queue (in BFS-layers strategy).
+        all_first_ids (optional): Other IDS to use as basis for queue (in BFS-layers strategy).
         s_pats (optional): A dictionary containing the edges of each S-gate pattern in base graph.
         t_pats (optional): A dictionary containing the edges of each T-gate pattern in base graph.
 
@@ -187,12 +309,29 @@ def _queue_bfs_layers(
     visited = set([first_id])
     visited_edges = set()
 
+    # Organise inputs by proximity
+    inputs_cc = [i for i in inputs if i != first_id]
+    ordered_inputs = [first_id]
+    curr_src_id = first_id
+    while len(inputs_cc) > 0:
+        closest_input_id, min_distance = (None, None)
+        for i in inputs_cc:
+            d = nx.shortest_path_length(g, source=curr_src_id, target=i)
+            if min_distance is None or d < min_distance:
+                closest_input_id = i
+                min_distance = d
+        inputs_cc.remove(closest_input_id)
+        ordered_inputs.append(closest_input_id)
+
     # Start by visiting all inputs
-    if len(inputs) > 1:
-        for in_id in inputs:
+    if len(ordered_inputs) > 1:
+        prev_in_id = None
+        for in_id in ordered_inputs:
             if in_id not in visited:
                 # Get path to current input
-                path_to_in_id = nx.shortest_path(g, source=first_id, target=in_id)
+                path_to_in_id = nx.shortest_path(
+                    g, source=first_id if prev_in_id is None else prev_in_id, target=in_id
+                )
                 u_v_to_t = [
                     (path_to_in_id[i - 1], s_id) for i, s_id in enumerate(path_to_in_id) if i != 0
                 ]
@@ -203,9 +342,10 @@ def _queue_bfs_layers(
                         edge_queue.append((u, v))
                         visited_edges.add((u, v))
                         visited.add(v)
+                prev_in_id = in_id
 
     # Identify the last ID placed on each qubit
-    last_id_per_qubit: dict[int, int] = {i: rows[i] for i in inputs}
+    last_id_per_qubit: dict[int, int] = {i: rows[i] for i in ordered_inputs}
     for i in visited:
         qubit = qubits[i]
         if qubit in last_id_per_qubit:
@@ -258,7 +398,7 @@ def _queue_bfs_cycles(
     """Build queue using a BFS with priority cross-edges strategy.
 
     Args:
-        g: The BlockGraph currently being built.
+        g: The base_graph for the current build.
         first_id: The spider ID at which to begin traversing (needed for some algorithms).
         inputs: The inputs of the base graph.
         outputs: The outputs of the base graph.
@@ -433,20 +573,20 @@ def _queue_tfs(
     rows: dict[int, int],
     qubits: dict[int, int],
     inputs: list[int],
-    other_first_ids: list[int] = [],
+    all_first_ids: list[int] = [],
     s_pats: dict[int, list[tuple[int, int] | None]] | None = None,
     t_pats: dict[int, list[tuple[int, int] | None]] | None = None,
 ) -> list[tuple[int, int]]:
     """Build queue using strategy defined in kwargs.
 
     Args:
-        g: The BlockGraph currently being built.
+        g: The base_graph for the current build.
         first_id: The spider ID at which to begin traversing (needed for some algorithms)
         rows: Spiders organised by row.
         qubits: Spiders organised by qubit.
         inputs: The inputs of the base graph.
         graph_traverse_mode: The graph traversing strategy.
-        other_first_ids (optional): Other IDS to use as basis for queue (in BFS-layers strategy)
+        all_first_ids (optional): Other IDS to use as basis for queue (in BFS-layers strategy)
         s_pats (optional): A dictionary containing all IDs and edges in S-gate patterns.
         t_pats (optional): A dictionary containing all IDs and edges in T-gate patterns.
 
@@ -463,9 +603,9 @@ def _queue_tfs(
 
     # Initialise key objects
     edge_queue: list[tuple[int, int]] = []
-    visited = set([other_first_ids[0]])
+    visited = set([all_first_ids[0]])
     visited_edges: set[tuple[int, int]] = set()
-    central_qubit = qubits[other_first_ids[0]]
+    central_qubit = qubits[all_first_ids[0]]
 
     # Traverse central qubit
     spiders_by_qubit_row: dict[int, list[tuple[int, int]]] = {}
@@ -609,7 +749,7 @@ def get_nx_cycles(g: nx.Graph, first_id: int, graph_traverse_mode: str) -> list[
     """Get the NX cycles in graph.
 
     Args:
-        g: The BlockGraph currently being built.
+        g: The base_graph for the current build.
         first_id: The spider ID at which to begin traversing (needed for some algorithms).
         graph_traverse_mode: The graph traversing strategy.
 

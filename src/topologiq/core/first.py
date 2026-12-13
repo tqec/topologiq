@@ -167,10 +167,10 @@ def pick_first_kind(
     return first_kind, all_first_kinds
 
 
-def pick_first_coords(bound_x: int, bound_y: int) -> StandardCoord:
+def pick_first_coords(bound_x: int, bound_y: int, graph_traverse_mode: str = "") -> StandardCoord:
     """Define the coordinates for the first placement."""
     return (
         0 if bound_x <= 1 else bound_x // 2,
         0 if bound_y <= 1 else bound_y // 2,
-        1,
+        1 if graph_traverse_mode != "bfs-rows" else 0,
     )

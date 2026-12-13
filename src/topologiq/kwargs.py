@@ -59,7 +59,7 @@ PRIORITY_PORTS = False
 # ENFORCE INPUTS/OUTPUTS (I/O)
 # If active, inputs get an infinity path downwards and outputs an infinity path upwards.
 # Helpful to ensure inputs and outputs are accessible in time.
-ENFORCE_IO = False
+ENFORCE_IO = True
 
 # DEBUG MODE
 # Enables logging and visualisations.

@@ -13,7 +13,6 @@ of pending nodes).
 import sys
 from pathlib import Path
 
-from topologiq.core.bgraph import BlockGraph
 from topologiq.core.compile import CompileManager
 from topologiq.core.mgraph import MetaGraphManager
 from topologiq.input.zx_manager import ZXGraphManager
@@ -35,7 +34,7 @@ if str(REPO_ROOT) not in sys.path:
 # KWARGS #
 ##########
 # Only give KWARGs that deviate from defaults (see `./src/topologiq/kwargs.py` for defaults).
-kwargs = {"debug": 0}
+kwargs = {"debug": 2, "enforce_io": False}
 
 ###########
 # LOGGING #
@@ -97,10 +96,10 @@ if __name__ == "__main__":
 
         # Launch build manager and compile BGRAPH
         builder = CompileManager(aug_zx=aug_zx, mgraph=mgraph, graph_name=graph_name, **kwargs)
-        bgraph: BlockGraph = builder.compile()
+        builder.compile()
 
         # Visualise
         if kwargs["debug"] > 1:
-            bgraph.vis()
+            builder.bgraph.vis()
 
-        print(f"Succeded. Volume: {bgraph.volume}. Duration: {builder.duration_build}.")
+        print(f"Succeded. Volume: {builder.bgraph.volume}. Duration: {builder.duration_build}.")

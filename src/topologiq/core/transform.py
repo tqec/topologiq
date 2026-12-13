@@ -117,7 +117,7 @@ def max_four_edges_random(
         )
 
         # Add a twin > edge
-        base_graph.add_edge(node_to_sanitise, twin_n_id, e_type="SIMPLE")
+        base_graph.add_edge(node_to_sanitise, twin_n_id, e_type="SIMPLE", faux=False)
 
         # Distribute neighbours of original spider across twins
         neighs = [n for n in list(base_graph.neighbors(node_to_sanitise)) if n != twin_n_id]
@@ -135,7 +135,7 @@ def max_four_edges_random(
             ):
                 edge_data = base_graph.get_edge_data(node_to_sanitise, neigh)
                 e_type = edge_data.get("e_type", None)
-                base_graph.add_edge(twin_n_id, neigh, e_type=e_type)
+                base_graph.add_edge(twin_n_id, neigh, e_type=e_type, faux=False)
                 base_graph.remove_edge(node_to_sanitise, neigh)
                 shuffle_c += 1
 
@@ -193,7 +193,7 @@ def max_four_edges_single_spider_graph(
         )
 
         # Add edge between previous and new spider
-        base_graph.add_edge(curr_id, nxt_id, e_type="SIMPLE")
+        base_graph.add_edge(curr_id, nxt_id, e_type="SIMPLE", faux=False)
 
         # Update ID trackers
         color_spider_ids.append(nxt_id)
@@ -206,7 +206,7 @@ def max_four_edges_single_spider_graph(
 
         # Add edge from selected colour spider to current boundary
         assign_zx_type = aug_zx.e_types[(central_spider_id, boundary_id)]
-        base_graph.add_edge(current_color_spider_id, boundary_id, e_type=assign_zx_type)
+        base_graph.add_edge(current_color_spider_id, boundary_id, e_type=assign_zx_type, faux=False)
 
         # Remove colour ID from available color spiders
         if base_graph.degree(current_color_spider_id) == 4:
@@ -251,7 +251,6 @@ def handle_s_spider(
     # Initialisation Y-cube
     if base_graph.degree(spider_id) == 1:
         # Log and change ZX block in node attributes
-        s_pats[spider_id] = [(spider_id, y_id)]
         y_blocks[spider_id] = spider_id
         base_graph.nodes[spider_id]["zx_block"] = block_registry.get_create(zx_type="Y")
 
@@ -259,6 +258,9 @@ def handle_s_spider(
     else:
         # Log Y-cube as measurement
         y_blocks[spider_id] = y_id
+
+        # Log S-pattern
+        s_pats[y_id] = [(spider_id, y_id)]
 
         # Add Y-cube to base_graph
         base_graph.add_node(y_id, zx_block=block_registry.get_create(zx_type="Y"), original=False)
@@ -268,7 +270,7 @@ def handle_s_spider(
         rows[y_id] = rows[spider_id] - 1
 
         # Add corresponding edge
-        base_graph.add_edge(spider_id, y_id, e_type="SIMPLE")
+        base_graph.add_edge(spider_id, y_id, e_type="SIMPLE", faux=False)
 
 
 def handle_t_spider(
@@ -339,4 +341,4 @@ def handle_t_spider(
             qubits[new_id] = qubits[spider_id] + (0 if new_id == msc_id else -0.5)
             rows[new_id] = rows[spider_id] - (0.3 if new_id == msc_id else -0.3)
 
-            base_graph.add_edge(spider_id, new_id, e_type="SIMPLE")
+            base_graph.add_edge(spider_id, new_id, e_type="SIMPLE", faux=False)

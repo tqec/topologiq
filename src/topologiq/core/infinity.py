@@ -19,7 +19,7 @@ def get_infinity_p(
     infinity_subgraph: nx.Graph,
     mgraph_u_ids: list[int],
     forbid_coords: set[StandardCoord] = set(),
-    top_infinity=True,
+    infinity_policy=1,
 ) -> list[int]:
     """Calculate a single infinity path from all possible sources to an arbitrary ID.
 
@@ -28,7 +28,7 @@ def get_infinity_p(
         infinity_subgraph: A subgraph of the `MetaGraph` filtered for nodes infinity paths can use.
         mgraph_u_ids: All possible source IDs for the infinity path.
         forbid_coords: Coordinates that the infinity path should avoid.
-        top_infinity (optional): Flag to enforce infinity paths flow upwards in time.
+        infinity_policy (optional): Negative for downwards (in time) path, zero for either, positive for upwards paths.
 
     """
 
@@ -76,8 +76,12 @@ def get_infinity_p(
             infinity_subgraph.add_edge(i, sentinel, e_type="SIMPLE", weight=0)
             for i in (
                 mgraph.infinity_ids_top
-                if top_infinity
-                else mgraph.infinity_ids_top | mgraph.infinity_ids_bottom
+                if infinity_policy > 0
+                else (
+                    mgraph.infinity_ids_bottom
+                    if infinity_policy < 0
+                    else mgraph.infinity_ids_top | mgraph.infinity_ids_bottom
+                )
             )
         ]
 
@@ -111,7 +115,7 @@ def get_infinity_p(
                         )
 
         except nx.NetworkXNoPath as _:
-            pass
+            path_to_sentinel = []
 
         # Remove sentinel
         infinity_subgraph.remove_node(sentinel)
@@ -161,6 +165,9 @@ def id_conflict_infinity(
             continue
 
         # Add infinity coords for current ID to pre-existing clashes
+        other_inf_coords = mgraph.get_flat_infinity_coords(
+            skip_ids=tuple([*[i for i in skip_ids], k])
+        )
         clashes = pre_existing_clashes & set(v)
 
         # Find alternative infinity path for current ID if it has clashes
@@ -179,8 +186,8 @@ def id_conflict_infinity(
                 mgraph,
                 infinity_subgraph,
                 mgraph_u_ids=k_twins,
-                forbid_coords=clashes,
-                top_infinity=False if bgraph_id in inputs else True,
+                forbid_coords=clashes | other_inf_coords,
+                infinity_policy=False if bgraph_id in inputs else True,
             )
 
             # Return current ID if it allows an alternative path
