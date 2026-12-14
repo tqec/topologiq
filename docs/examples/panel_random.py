@@ -32,7 +32,7 @@ if str(REPO_ROOT) not in sys.path:
 # KWARGS #
 ##########
 # Only give KWARGs that deviate from defaults (see `./src/topologiq/kwargs.py` for defaults).
-kwargs = {"debug": 2, "graph_traverse_mode": "bfs-rows", "seed": 37}
+kwargs = {"debug": 1, "graph_traverse_mode": "bfs-rows", "seed": 37}
 
 ###########
 # LOGGING #
@@ -97,7 +97,7 @@ if __name__ == "__main__":
         builder.compile()
 
         # Visualise
-        if kwargs["debug"] > 2:
+        if kwargs["debug"] > 1:
             builder.bgraph.vis()
 
         # Estimate number of physical qubits needed

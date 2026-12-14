@@ -14,7 +14,8 @@ from topologiq.utils.classes import StandardCoord
 class CandidatePath:
     """A path between the cubes corresponding to two nodes/spiders in the input ZX graph."""
 
-    path: list[int] = field(compare=False)
+    p: list[int] = field(compare=False)
+    p_coords: list[StandardCoord] = field(compare=False)
     u_meta: dict[str, int] = field(compare=False)
     v_meta: dict[str, int] = field(compare=False)
     infinity_replace: dict[int, list[StandardCoord]] = field(compare=False)
@@ -23,7 +24,7 @@ class CandidatePath:
 
     def __post_init__(self):
         # Discount length of path
-        path_len_penalty = (len(self.path) - 1) * self.weights["path_len_weight"]
+        path_len_penalty = (len(self.p) - 1) * self.weights["path_len_weight"]
 
         # Discount length of infinity path
         # infinity_path_len_penalty = len(self.v_meta["infinity_p"]) * -0.1
@@ -32,14 +33,19 @@ class CandidatePath:
         # Nudge up/side/downwards depending on row difference
         z_push = 0
         if len(self.u_meta) > 0 and len(self.v_meta) > 0:
-            z = self.v_meta["coords"][2]
+            v_z = self.v_meta["coords"][-1]
             row_diff = self.v_meta["row"] - self.u_meta["row"]
-            z_push = max(z, 1) * (
+            z_push = max(v_z, 1) * (
                 self.weights["zx_stretch"] if row_diff > 0 else -self.weights["zx_stretch"]
             )
 
             if self.v_meta["force_down"] is True:
-                z_push = z * -3 * self.weights["zx_stretch"]
+                u_z = self.u_meta["coords"][-1]
+                second_z = self.p_coords[1][-1]
+                if u_z < second_z or u_z < v_z:
+                    z_push = -10 * self.weights["zx_stretch"]
+                else:
+                    z_push = path_len_penalty
 
         # Gravity
         gravity = (

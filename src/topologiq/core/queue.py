@@ -243,33 +243,38 @@ def _queue_bfs_rows(
                 visited_edges.add((u, v))
 
     # Inject S- and T patterns as soon as their base is accessible
-    shuffled_queue = []
-    for u, v in edge_queue:
-        if (u, v) not in shuffled_queue:
-            u_neigh_ids = g.neighbors(u)
-            t_base_id, s_base_id = (None, None)
-            for n_id in u_neigh_ids:
-                if n_id in t_pats:
-                    t_base_id = n_id
-                if n_id in s_pats:
-                    s_base_id = n_id
-            if t_base_id is not None:
-                if (u, t_base_id) not in shuffled_queue:
-                    shuffled_queue.append((u, t_base_id))
-                [shuffled_queue.append((t_u, t_v)) for t_u, t_v in t_pats[t_base_id]]
-                if (u, v) not in shuffled_queue:
-                    shuffled_queue.append((u, v))
-            elif s_base_id is not None:
-                if (u, v) not in shuffled_queue:
-                    shuffled_queue.append((u, v))
-                if (u, s_base_id) not in shuffled_queue:
-                    shuffled_queue.append((u, s_base_id))
-            else:
-                if (u, v) not in shuffled_queue:
-                    shuffled_queue.append((u, v))
+    for k, pat in t_pats.items():
+        # Determine the IDs that act as gateways to T-patterns
+        flat_v = {i for u_v_pair in pat for i in u_v_pair}
+        gateway_id = [i for i in g.neighbors(k) if i not in flat_v][0]
 
-    # Exchange edge queue for shuffled version if needed
-    edge_queue = shuffled_queue
+        # Determine last edge in queue where gateway_id is source
+        related_edges = [(u, v) for u, v in edge_queue if v == gateway_id]
+        inclusion_idx = edge_queue.index(related_edges[0])
+
+        # Insert edge between connect ID and base of T-pattern
+        edge_queue.insert(inclusion_idx + 1, (gateway_id, k))
+
+        # Include T-pattern in queue
+        for c, (u, v) in enumerate(pat):
+            edge_queue.insert(inclusion_idx + c + 2, (u, v))
+
+    for k, pat in s_pats.items():
+        # Determine the IDs that act as gateways to S-patterns
+        flat_v = {i for u_v_pair in pat for i in u_v_pair}
+        gateway_id = [i for i in g.neighbors(k) if i not in flat_v][0]
+
+        # Determine last edge in queue where gateway_id is source
+        related_edges = [(u, v) for u, v in edge_queue if v == gateway_id]
+        inclusion_idx = edge_queue.index(related_edges[0])
+
+        # Insert edge between connect ID and base of T-pattern
+        edge_queue.insert(inclusion_idx + 1, (gateway_id, k))
+
+        # Include T-pattern in queue
+        for c, (u, v) in enumerate(pat):
+            edge_queue.insert(inclusion_idx + c + 2, (u, v))
+
     return edge_queue
 
 

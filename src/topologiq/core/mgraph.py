@@ -222,7 +222,7 @@ class MetaGraph:
             i for coords in infinity for i in self.block_coords[coords]
         }
 
-        # Build set containing all cubes at max Z coord
+        # Build set containing all cubes at min Z coord
         infinity: set[StandardCoord] = {
             (x, y, 0) for x in range(0, self.bounds.x + 1) for y in range(0, self.bounds.y + 1)
         }

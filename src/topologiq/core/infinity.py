@@ -70,19 +70,29 @@ def get_infinity_p(
         path_to_sentinel = []
 
         # Add a `sentinel` node "behind" infinity nodes
+        applicable_infinity_ids = set()
+        if infinity_policy == 1:
+            applicable_infinity_ids = applicable_infinity_ids | mgraph.infinity_ids_top
+        elif infinity_policy == -1:
+            applicable_infinity_ids = applicable_infinity_ids | mgraph.infinity_ids_bottom
+        elif infinity_policy == 0:
+            applicable_infinity_ids = mgraph.infinity_ids_top | mgraph.infinity_ids_bottom
+        elif infinity_policy in [-2, -3, -4]:
+            z_adjust = 1 if infinity_policy == -2 else 3
+            applicable_infinity_ids = applicable_infinity_ids | mgraph.infinity_ids_bottom
+            for i, coords in infinity_subgraph.nodes(data="coords"):
+                if coords is None or coords in mgraph.taken_coords:
+                    continue
+                _, _, u_z = mgraph.g.nodes[u]["coords"]
+                _, _, inf_z = coords
+                if inf_z <= u_z - z_adjust:
+                    applicable_infinity_ids.add(i)
+
         sentinel = "_sentinel_"
         infinity_subgraph.add_node(sentinel, mgraph_ids=[], coords=None, original=False)
         [
             infinity_subgraph.add_edge(i, sentinel, e_type="SIMPLE", weight=0)
-            for i in (
-                mgraph.infinity_ids_top
-                if infinity_policy > 0
-                else (
-                    mgraph.infinity_ids_bottom
-                    if infinity_policy < 0
-                    else mgraph.infinity_ids_top | mgraph.infinity_ids_bottom
-                )
-            )
+            for i in applicable_infinity_ids
         ]
 
         # Get shortest path to sentinel or return empty list

@@ -1,4 +1,4 @@
-"""Example of how to use Topologiq to perform LS using different LS modes.
+"""Example of how to use Topologiq to perform LS on a Steane encoding using different LS strategies.
 
 This script performs LS on a specific circuit (a Steane encoding) using slightly different
 configurations, which in turn enable a relatively broad range of outputs applicable to

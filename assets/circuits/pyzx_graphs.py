@@ -829,12 +829,12 @@ def t(
     return zx_graph
 
 
-def ht(draw_graph: bool = False, num_t: int = 3) -> BaseGraph | GraphS:
+def ht(draw_graph: bool = False, num_reps: int = 3) -> BaseGraph | GraphS:
     """Return an PyZX graph of a single Y-cube followed by a colour spider.
 
     Args:
         draw_graph: Whether to pop-up PyZX graph visualisation or not.
-        num_t (optional): The number of T-gates in circuit.
+        num_reps (optional): The number of T-gates in circuit.
 
     Returns:
         zx_graph: The PyZX graph corresponding to the requested circuit.
@@ -845,7 +845,7 @@ def ht(draw_graph: bool = False, num_t: int = 3) -> BaseGraph | GraphS:
     zx_circuit = zx.Circuit(1)
 
     # Add as many T-gates as desired
-    for i in range(num_t):
+    for i in range(num_reps):
         zx_circuit.add_gates("T", 0)
 
     # Convert to graph
