@@ -44,12 +44,16 @@ def get_u_meta(
 
 def get_v_meta(
     mgraph: MetaGraph, base_graph: nx.Graph, v: int, to_mgraph_ids: dict[int, list[int]]
-) -> tuple[list[int], ZXBlock, str, set[Any | int]]:
+) -> tuple[list[int], ZXBlock, str, set[int]]:
     """Update iteration meta specific to the target node."""
     mgraph_v_ids = to_mgraph_ids[v]
     v_zx_block = base_graph.nodes[v]["zx_block"]
     v_zx_type = v_zx_block.zx_type
-    valid_target_ids = mgraph.get_ids_by_type(v_zx_block.zx_type)
+    valid_target_ids = {
+        i
+        for i in mgraph.get_ids_by_type(v_zx_block.zx_type)
+        if i not in mgraph.taken_ids and mgraph.g.nodes[i]["coords"] not in mgraph.taken_coords
+    }
     return mgraph_v_ids, v_zx_block, v_zx_type, valid_target_ids
 
 
