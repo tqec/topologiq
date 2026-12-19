@@ -1,13 +1,28 @@
 # Topologiq: Algorithmic Lattice Surgery
-**Topologiq** is tool to convert quantum circuits into logical versions of themselves based on the surface code.
+**Topologiq** is a logical compiler for the surface code.
 
 [![Unitary Foundation](https://img.shields.io/badge/Supported%20By-UNITARY%20FOUNDATION-FFFF00.svg?style=for-the-badge)](https://unitary.foundation)
 
 ## ✨ Overview
-The general algorithmic rationale is as follows:
-- This
-- That
-- Something else
+Topologiq traverses the input circuit's graph exchanging gates/edges for their corresponding [lattice surgery primitives](https://tqec.github.io/tqec/user_guide/terminology.html).
+- Input: Consume a traditional quantum circuit (PyZX graphs supported natively) (Qiskit, pytket, and other circuits transpiled into PyZX graphs, via QASM).
+- First ID: Define the ID, position, and kind of the very first spider in the QUEUE.
+- Queue: Pre-calculate the full QUEUE ahead of surgery
+    - For the time being, all graph traversing rationales follow one or another type of bread-first-search (BFS) approach.
+    - Pre-calculating the queue allows for multiple queuing rationales and facilitates dynamic adjustments and recursiveness.
+- Compile (main loop): Visit each `(u,v)` pair in the queue.
+    - Check that `u` was processed as part of a prior visitation.
+    - Pathfinding:
+        - Standard edge (`v` has not been placed previously): find shortest paths to many viable positions positions for `v`
+        - Cross edge (`v` was placed in a prior visitation): find the shortest path between `u` and `v`
+    - Path distillation:
+        - Standard edge: eliminate paths not compatible with completion of future `(u,v)` placements.
+        - Cross edge: discard path and re-run pathfinding if path is not compatible with completion of future `(u,v)` placements.
+    - Value function:
+        - Standard edge: Choose a winner path between all paths that survive distillation.
+        - Cross edge: Accept the first path that survives distillation (also shortest possible path).
+
+> NB! The description of the algorithm above offers a fair logical overview of Topologiq but does not include *"keep-alive"* subroutines that keep placements from blocking one another. These subroutines have thus far required implementing the algorithm in a less bulletted and manner.
 
 An animated visualisation is given below.
 
@@ -77,19 +92,29 @@ pip install -e .
 There is a growing number of examples showing how to use Topologiq in a variety of circumstances.
 
 ### Beginner
-Examples of how to use Topologiq with circuits designed in a number of frameworks compatible with Topologiq:
-- 
+Using Topologiq with circuits designed in a number of frameworks compatible with Topologiq:
+- [Using small ***PyZX*** circuits (basic gates, CNOT, small CNOT-based graphs) as input](docs/examples/panel_small.py).
+- [Using ***QASM*** files as input (CNOTs, multiple)](docs/examples/input_qasm.py).
+- [Using ***Qiskit*** circuits as input (GHZ)](docs/examples/input_qiskit.py).
+- $\textcolor{red}{\textsf{[Pending]}}$ [Using ***Qrisp*** circuits as input (H-Z-S-T)]().
+- $\textcolor{red}{\textsf{[Pending]}}$ Other qBraid supported formats: [Open an issue to contribute an example](https://github.com/tqec/topologiq/issues/new/choose).
+- $\textcolor{red}{\textsf{[Pending]}}$ Other circuit design framework able to output QASM: [Open an issue to contribute an example](https://github.com/tqec/topologiq/issues/new/choose).
+
 
 ### Intermediate
-Examples using Topologiq programmatically and with human-readable output files in [BGRAPH](src/topologiq/assets/cnots.bgraph) format.
-- 
+Using Topologiq programmatically and taking advantage of configurable options.
+- [Varying depth HT-sequences in highly restrained surface/space](docs/examples/variations_ht.py).
+- [Lattice surgery in (a) restrained space, (b) pseudo-open spaces, and (c) with outputs available in time](docs/examples/variations_steane.py).
+- [Randomised testing using Clifford and Clifford+T random input circuits](docs/examples/panel_random.py).
 
 ### Advanced
-Examples of how to use Topologiq with [TQEC/tqec](https://github.com/tqec/tqec).
-- $\textcolor{red}{\textsf{[Pending]}}$ Using Topologiq and TQEC as part of a shared environment: [Open an issue to contribute an example](https://github.com/tqec/topologiq/issues/new/choose).
-- $\textcolor{red}{\textsf{[Pending]}}$ Using Topologiq from within a TQEC environment: [Open an issue to contribute an example](https://github.com/tqec/topologiq/issues/new/choose).
+Using Topologiq as a step in a broader fault-tolerant (FT) pipeline.
+- $\textcolor{red}{\textsf{[Pending]}}$ Topologiq + TQEC: [Open an issue to contribute an example](https://github.com/tqec/topologiq/issues/new/choose).
+- $\textcolor{red}{\textsf{[Pending]}}$ Topologiq + bloq: [Open an issue to contribute an example](https://github.com/tqec/topologiq/issues/new/choose).
 
 ## 🕹️ Desktop UX
+> NB! The UX is temporarily out of service due to changes in the data objects that resulted from a recent massive update. For the latest working version, see branch `stable_v1`.
+
 Topologiq has an interactive User Interface (UX) powered jointly by [qBraid](https://github.com/qBraid/qBraid), [PyZX](https://github.com/zxcalc/pyzx), [ZXLive](https://github.com/zxcalc/zxlive) and, of course, Topologiq.
 
 The UX is highly recommended for:

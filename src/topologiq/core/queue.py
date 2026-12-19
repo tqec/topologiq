@@ -350,7 +350,7 @@ def _queue_bfs_layers(
                 prev_in_id = in_id
 
     # Identify the last ID placed on each qubit
-    last_id_per_qubit: dict[int, int] = {i: rows[i] for i in ordered_inputs}
+    last_id_per_qubit: dict[int, int] = {i: qubits[i] for i in ordered_inputs}
     for i in visited:
         qubit = qubits[i]
         if qubit in last_id_per_qubit:
