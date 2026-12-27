@@ -237,6 +237,13 @@ class BlockGraph:
         for u, v, e_type in self.bgraph.edges(data="e_type"):
             arrow = "-H>" if e_type == "HADAMARD" else "->"
             lines.append(f"{ids[u]} {arrow} {ids[v]}")
+        # bloq compares against outcome 0 of every measurement. For a Y cap above its cube (a
+        # measurement) that applies S†, so add the Pauli-frame Z that turns it into S.
+        for n, data in self.bgraph.nodes(data=True):
+            if data["zx_block"].kind == "YYO":
+                (cube,) = self.bgraph.neighbors(n)
+                if self.bgraph.nodes[cube]["coords"][2] < data["coords"][2]:
+                    actions.append(f"feedback Z {ids[n]}")
         return "\n".join(lines + actions) + "\n"
 
     def _t_feed_forward(self, ids: dict[int, int]) -> tuple[dict[int, str], list[str]]:
