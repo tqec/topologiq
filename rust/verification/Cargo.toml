@@ -1,0 +1,13 @@
+[package]
+name = "verification"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+bloq_graph = { git = "https://github.com/inmzhang/bloq", rev = "c7a0bd88fcc2837061eaeb791eba3bbc6b0dcf07", features = ["verify"] }
+quizx = "0.4.0"
+glam = "0.33.2"
+pyo3 = { version = "0.30", features = ["extension-module"] }
