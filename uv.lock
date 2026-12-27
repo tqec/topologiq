@@ -4058,6 +4058,9 @@ integration = [
     { name = "tqec" },
     { name = "vispy" },
 ]
+verify = [
+    { name = "verification" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -4110,6 +4113,7 @@ integration = [
     { name = "tqec", specifier = ">=0.1.0" },
     { name = "vispy", specifier = ">=0.16.1" },
 ]
+verify = [{ name = "verification", directory = "rust/verification" }]
 
 [[package]]
 name = "tornado"
@@ -4242,6 +4246,11 @@ sdist = { url = "https://files.pythonhosted.org/packages/c7/24/5f1b3bdffd70275f6
 wheels = [
     { url = "https://files.pythonhosted.org/packages/39/08/aaaad47bc4e9dc8c725e68f9d04865dbcb2052843ff09c97b08904852d84/urllib3-2.6.3-py3-none-any.whl", hash = "sha256:bf272323e553dfb2e87d9bfd225ca7b0f467b919d7bbd355436d3fd37cb0acd4", size = 131584, upload-time = "2026-01-07T16:24:42.685Z" },
 ]
+
+[[package]]
+name = "verification"
+version = "0.1.0"
+source = { directory = "rust/verification" }
 
 [[package]]
 name = "vispy"
