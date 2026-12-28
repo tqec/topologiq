@@ -106,8 +106,6 @@ builder.bgraph.verify(pyzx_graph)  # True, or raises an error saying what is wro
 
 > NB! T gates must be gadgetized. QASM input is gadgetized automatically. For PyZX graphs, run `zx.simplify.gadgetize(graph, graphlike=False)` and `zx.id_simp(graph)` before compiling.
 
-> NB! Write a π/4 rotation about X as `h; t; h`. Topologiq does not currently convert `rx(pi/4)`, or an X spider with phase π/4, correctly.
-
 ## 🚀 Documentation
 There is a growing number of examples showing how to use Topologiq in a variety of circumstances.
 
