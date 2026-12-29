@@ -207,3 +207,32 @@ class BlockGraph:
 
         # def get_num_physical_qubits(bgraph: BlockGraph, code_distance: int = 11) -> int:
         # """Calculate the number of qubits a computation takes."""
+
+    def _get_cubes(self) -> dict[int, dict[str, tuple[int, int, int] | str]]:
+        """Get a dictionary with the IDs, positions, and kinds of all cubes in BGRAPH."""
+        cubes = {}
+        for i, attrs in self.bgraph.nodes(data=True):
+            cubes[i] = {"coords": attrs["coords"], "kind": attrs["zx_block"].kind}
+        return cubes
+
+    def _get_pipes(self) -> dict[int, dict[str, tuple[int, int, int] | str]]:
+        """Get a dictionary with source and target info, as well as pipe kind, for all pipes BGRAPH."""
+        pipes = {}
+        for u, v, attrs in self.bgraph.edges(data=True):
+            pipes[(u, v)] = {
+                "head_coords": attrs["head_coords"],
+                "tail_coords": attrs["tail_coords"],
+                "kind": attrs["kind"],
+            }
+        return pipes
+
+    def _get_blocks(
+        self,
+    ) -> tuple[
+        dict[int, dict[str, tuple[int, int, int] | str]],
+        dict[int, dict[str, tuple[int, int, int] | str]],
+    ]:
+        """Get dictionaries summarising the information of all cubes and pipes in BGRAPH."""
+        cubes = self._get_cubes()
+        pipes = self._get_pipes()
+        return cubes, pipes

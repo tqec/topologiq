@@ -6,13 +6,14 @@ Usage:
 """
 
 import random
+from fractions import Fraction
 
 import pyzx as zx
 from pyzx.graph.base import BaseGraph
 from pyzx.graph.graph_s import GraphS
 from pyzx.utils import EdgeType
 
-from topologiq.utils.zx import apply_bialgebra, rm_unnecessary_phases
+from topologiq.utils.zx import apply_bialgebra, gadget_type_align, rm_unnecessary_phases
 
 
 ######################
@@ -399,7 +400,6 @@ def steane(draw_graph: bool = False, use_bialgebra=True) -> BaseGraph | GraphS:
     # Draw if needed
     if draw_graph:
         zx.draw(zx_graph, labels=True)
-
 
     return zx_graph
 
@@ -858,6 +858,61 @@ def ht(draw_graph: bool = False, num_reps: int = 3) -> BaseGraph | GraphS:
     zx.simplify.gadgetize(zx_graph, graphlike=False)
     zx.id_simp(zx_graph)
     # rm_unnecessary_phases(zx_graph)
+
+    # Draw if needed
+    if draw_graph:
+        zx.draw(zx_graph, labels=True)
+
+    return zx_graph
+
+
+def tz_tx(
+    draw_graph: bool = False, num_reps: int = 2, rotate_about: str = "ZX", seed: int | None = None
+) -> BaseGraph | GraphS:
+    """Return an PyZX graph of a single Y-cube followed by a colour spider.
+
+    Args:
+        draw_graph: Whether to pop-up PyZX graph visualisation or not.
+        num_reps (optional): The number of T-gates in circuit.
+        rotate_about (optional):`ZX` to include both T(z) and T(x), else only X or Z to include corresponding axis.
+        seed (optional): A pre-specified seed to use when deciding if next in sequence is X or Z.
+
+    Returns:
+        zx_graph: The PyZX graph corresponding to the requested circuit.
+
+    """
+
+    if rotate_about not in ["ZX", "X", "Z"]:
+        raise ValueError(f"Error generating sequence of Ts. Cannot rotate about {rotate_about}")
+    if rotate_about != "ZX" and num_reps <= 1:
+        raise ValueError(f"Error generating sequence of Ts. Need more than {num_reps} repetitions")
+
+    # Set seed if given
+    if seed is not None:
+        random.seed(seed)
+
+    # Foundational circuit
+    zx_circuit = zx.Circuit(1)
+
+    # Add as many T-gates as desired
+    include_phases = ["ZPhase", "XPhase"] if rotate_about == "ZX" else ["ZPhase"] if rotate_about == "Z" else ["XPhase"]
+    for i in range(num_reps):
+        if i in [0, 1] and rotate_about == "ZX":
+            spider_type = "ZPhase" if i == 0 else "XPhase"
+        else:
+            spider_type = random.choice(include_phases)
+        zx_circuit.add_gate(spider_type, 0, phase=Fraction(1, 4))
+
+    # Convert to graph
+    zx_graph = zx_circuit.to_graph()
+
+    # Gadgetise
+    zx.simplify.gadgetize(zx_graph, graphlike=False)
+    zx.id_simp(zx_graph)
+
+    # At the moment, PyZX will return Z for gadgets coming out of X
+    # This is needed to keep gadget type-aligned against its base
+    gadget_type_align(zx_graph)
 
     # Draw if needed
     if draw_graph:

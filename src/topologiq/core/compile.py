@@ -271,7 +271,9 @@ class CompileManager:
                     twins_max_z = 0
                     for i in self.to_mgraph_ids[k]:
                         twins_max_z = max(twins_max_z, self.mgraph.g.nodes[i]["coords"][-1])
-                    if twins_max_z < self.mgraph.highest_block_z - 6 and self.twin_repetitions < (max(len(self.inputs), len(self.outputs)) * 2):
+                    if twins_max_z < self.mgraph.highest_block_z - 6 and self.twin_repetitions < (
+                        max(len(self.inputs), len(self.outputs)) * 2
+                    ):
                         self.mgraph.extend_infinity_paths()
                         self._shuffle_infinities()
                         self._create_twin(i=k, shoot_up=True)
@@ -284,7 +286,9 @@ class CompileManager:
                 # Get valid paths at distance
                 if self.is_cross:
                     self.get_candidates_cross()
-                    if len(self.candidates) == 0 and self.twin_repetitions < (max(len(self.inputs), len(self.outputs)) * 2):
+                    if len(self.candidates) == 0 and self.twin_repetitions < (
+                        max(len(self.inputs), len(self.outputs)) * 2
+                    ):
                         self.mgraph.expand_mgraph(extend_paths=False)
                         self._create_twin(i=self.u)
                         self._create_twin(i=self.v)
@@ -292,9 +296,13 @@ class CompileManager:
                         self.p_coords: set[int] = {}
                         self.infinity_replace: dict[int, list[StandardCoord]] = {}
                         self.get_candidates_cross()
-                        if len(self.candidates) == 0 and self.twin_repetitions < (max(len(self.inputs), len(self.outputs)) * 2):
+                        if len(self.candidates) == 0 and self.twin_repetitions < (
+                            max(len(self.inputs), len(self.outputs)) * 2
+                        ):
                             for k, v in self.pending.items():
-                                if self.twin_repetitions < (max(len(self.inputs), len(self.outputs)) * 2):
+                                if self.twin_repetitions < (
+                                    max(len(self.inputs), len(self.outputs)) * 2
+                                ):
                                     if v > 0 and v != self.base_graph.degree(k):
                                         self._create_twin(i=k)
                                         self.winner_p = None
@@ -415,7 +423,7 @@ class CompileManager:
                 neigh_z = self.mgraph.g.nodes[p[-2]]["coords"][2]
                 if self.v_zx_type == "T" and neigh_z > z:
                     coords_taken = False
-                    for i in range(1,3):
+                    for i in range(1, 3):
                         if self.mgraph.check_coords_taken((x, y, z - i)) is True:
                             coords_taken = True
                             break
@@ -423,7 +431,7 @@ class CompileManager:
                             coords_taken = True
                             break
                     if coords_taken is False:
-                            temp_paths[k] = p
+                        temp_paths[k] = p
                 elif self.v_zx_type == "XZ" and neigh_z < z:
                     temp_paths[k] = p
                 elif self.v_zx_type == "Y" and neigh_z != z:
@@ -522,7 +530,9 @@ class CompileManager:
                 self.forbid_paths.append(p[:cut_idx])
                 self.forbid_paths.append(p)
                 # Check if source needs a twin
-                if self.is_cross is True and self.twin_repetitions < (max(len(self.inputs), len(self.outputs)) * 2):
+                if self.is_cross is True and self.twin_repetitions < (
+                    max(len(self.inputs), len(self.outputs)) * 2
+                ):
                     self.mgraph.expand_mgraph()
                     shoot_up = self._get_extra_infinity([], self.u_twins) == []
                     self._create_twin(i=self.u, shoot_up=shoot_up)
@@ -533,7 +543,9 @@ class CompileManager:
             # Check if target has enough paths to infinity
             if self.check_v_infinity(p) is False:
                 self.forbid_paths.append(p)
-                if self.is_cross is True and self.twin_repetitions < (max(len(self.inputs), len(self.outputs)) * 2):
+                if self.is_cross is True and self.twin_repetitions < (
+                    max(len(self.inputs), len(self.outputs)) * 2
+                ):
                     self.mgraph.expand_mgraph()
                     shoot_up = self._get_extra_infinity([], self.v_twins) == []
                     self._create_twin(i=self.u, shoot_up=not shoot_up)
@@ -542,6 +554,10 @@ class CompileManager:
                 continue
 
             if self.check_bottom_infinities(p) is False:
+                self.forbid_paths.append(p)
+                continue
+
+            if self.check_time_deps(p) is False:
                 self.forbid_paths.append(p)
                 continue
 
@@ -939,6 +955,21 @@ class CompileManager:
             return False
 
         return True
+
+    def check_time_deps(self, p: list[int]) -> bool:
+        """Check if a placement clears its corresponding time dependencies."""
+        if self.v_zx_type != "XZ":
+            return True
+
+        below_coords = self.p_coords_no_v.copy()
+        for u, v in self.pre[self.v]:
+            u_v_winner_coords = self.winner_paths[(u, v)].p_coords
+            below_coords.update(u_v_winner_coords)
+
+        _, _, p_z = self.mgraph.g.nodes[p[-1]]["coords"]
+        check_z = all([p_z > z for _, _, z in below_coords])
+
+        return check_z
 
     def promote_to_candidate(self, p: list[int]):
         """Promote a valid path to candidate if it clears checks against infinity paths."""
@@ -1339,17 +1370,21 @@ class CompileManager:
         self.pre = {}
 
         # Build PREDECESSORS dictionary if Pauli webs are available
-        if self.aug_zx.order and self.aug_zx.zwebs and self.aug_zx.xwebs:
-            for t_gate_id in self.order:
-                if t_gate_id in (*self.xwebs, *self.zwebs):
-                    if t_gate_id in self.xwebs:  # Add IDs in path of X webs
-                        self.pre[self.conditionals[t_gate_id]].update(
-                            chain.from_iterable(self.xwebs[t_gate_id].half_edges())
-                        )
-                    if t_gate_id in self.zwebs:  # Add IDs in path of Z webs
-                        self.pre[self.conditionals[t_gate_id]].update(
-                            chain.from_iterable(self.zwebs[t_gate_id].half_edges())
-                        )
+        for t_id in self.t_gates:
+            conditional_id = self.conditionals[t_id]
+            self.pre[conditional_id] = [self.t_pats[t_id][0]]
+
+            # if self.aug_zx.order and self.aug_zx.zwebs and self.aug_zx.xwebs:
+            # for t_gate_id in self.order:
+            # if t_gate_id in (*self.xwebs, *self.zwebs):
+            # if t_gate_id in self.xwebs:  # Add IDs in path of X webs
+            # self.pre[self.conditionals[t_gate_id]].update(
+            # chain.from_iterable(self.xwebs[t_gate_id].half_edges())
+            # )
+            # if t_gate_id in self.zwebs:  # Add IDs in path of Z webs
+            # self.pre[self.conditionals[t_gate_id]].update(
+            # chain.from_iterable(self.zwebs[t_gate_id].half_edges())
+            # )
 
             # Build inverse SUCCESSOR dependencies
             self._prep_successors()
@@ -1994,9 +2029,11 @@ class CompileManager:
         for i in self.priority_ids:
             zx_i = self.to_zx_ids[i]
             for u, v in self.queue:
-                if (u in self.inputs or self.types[u] == "O") and (v in self.inputs or self.types[v] == "O"):
+                if (u in self.inputs or self.types[u] == "O") and (
+                    v in self.inputs or self.types[v] == "O"
+                ):
                     continue
-                if v == zx_i and (u,v) in self.winner_paths:
+                if v == zx_i and (u, v) in self.winner_paths:
                     winner_p_coords = [
                         self.mgraph.g.nodes[i]["coords"] for i in self.winner_paths[(u, v)].p
                     ]
@@ -2008,7 +2045,9 @@ class CompileManager:
         # If no priority IDs exist, add paths ending in current u or v
         if len(self.priority_ids) == 0:
             for u, v in self.queue:
-                if (u in self.inputs or self.types[u] == "O") and (v in self.inputs or self.types[v] == "O"):
+                if (u in self.inputs or self.types[u] == "O") and (
+                    v in self.inputs or self.types[v] == "O"
+                ):
                     continue
                 if (u, v) in self.winner_paths:
                     if v in (self.u, self.v):

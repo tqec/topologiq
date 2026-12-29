@@ -332,6 +332,7 @@ def handle_t_spider(
 
         # Attach Magic State & Conditional Cubes
         id_to_types = {msc_id: "T", xz_id: "XZ"}
+        base_type = base_graph.nodes[spider_id]["zx_block"].zx_type
         for new_id in [msc_id, xz_id]:
             base_graph.add_node(
                 new_id,
@@ -341,4 +342,5 @@ def handle_t_spider(
             qubits[new_id] = qubits[spider_id] + (0 if new_id == msc_id else -0.5)
             rows[new_id] = rows[spider_id] - (0.3 if new_id == msc_id else -0.3)
 
-            base_graph.add_edge(spider_id, new_id, e_type="SIMPLE", faux=False)
+            e_type = "SIMPLE" if (base_type == "Z" or new_id != msc_id) else "HADAMARD"
+            base_graph.add_edge(spider_id, new_id, e_type=e_type, faux=False)

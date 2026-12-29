@@ -47,6 +47,19 @@ def kind_to_zx_type(kind: str) -> str:
 ######################
 # GRAPH MANIPULATION #
 ######################
+def gadget_type_align(zx_graph: zx.Graph):
+    """Match the colour of T-gadgets againts their base."""
+    for v, p in zx_graph.phases().items():
+        if p == Fraction(1, 4):
+            gadget_type = zx_graph.type(v)
+            neighs = zx_graph.neighbors(v)
+            if len(neighs) == 1:
+                base_id = neighs[0]
+                base_type = zx_graph.type(base_id)
+                if gadget_type != base_type:
+                    zx_graph.set_type(v, base_type)
+
+
 def rm_unnecessary_phases(pyzx_graph: zx.Graph):
     """Remove 1/1 phases for prettier visualisation."""
     [
