@@ -24,6 +24,7 @@ from topologiq.kwargs import (
     POST_PROCESS,
     PRIORITY_PORTS,
     SEED,
+    SPATIAL_Y,
     UNIQUE_RUN_ID,
     ZX_STRETCH,
 )
@@ -61,6 +62,7 @@ def check_assemble_kwargs(**kwargs) -> dict[str, any]:
             "graph_traverse_mode": GRAPH_TRAVERSE_MODE,
             "priority_ports": PRIORITY_PORTS,
             "enforce_io": ENFORCE_IO,
+            "spatial_y": SPATIAL_Y,
             "debug": DEBUG,
             "first_cube": FIRST_CUBE,
             "animate": ANIMATE,
@@ -89,6 +91,8 @@ def check_assemble_kwargs(**kwargs) -> dict[str, any]:
             kwargs["priority_ports"] = PRIORITY_PORTS
         if "enforce_io" not in kwargs:
             kwargs["enforce_io"] = ENFORCE_IO
+        if "spatial_y" not in kwargs:
+            kwargs["spatial_y"] = SPATIAL_Y
         if "debug" not in kwargs:
             kwargs["debug"] = DEBUG
         if "first_cube" not in kwargs:

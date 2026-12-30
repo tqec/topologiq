@@ -875,13 +875,6 @@ class View3D:
             display_id = self._get_display_id(cube_id)
             override_cols = None
 
-            if zx_block.zx_type == "Y":
-                neigh_id = list(self.ctx.state.bgraph.neighbors(cube_id))[0]
-                if self.ctx.state.bgraph.nodes[neigh_id]["coords"][2] == cube_coords[2]:
-                    override_cols = self.ctx.state.bgraph.nodes[neigh_id][
-                        "zx_block"
-                    ].get_face_colors
-
             if zx_block:
                 pre_count = len(self.ax.collections)
                 render_block(

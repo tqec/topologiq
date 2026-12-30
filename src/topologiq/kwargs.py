@@ -61,6 +61,10 @@ PRIORITY_PORTS = False
 # Helpful to ensure inputs and outputs are accessible in time.
 ENFORCE_IO = True
 
+# SPATIAL Y
+# Allow spatial access to Y-cube
+SPATIAL_Y = True
+
 # DEBUG MODE
 # Enables logging and visualisations.
 # Increasing level of stringency: 0 -> 4.

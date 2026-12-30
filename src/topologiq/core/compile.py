@@ -10,7 +10,6 @@ Usage:
 
 import copy
 import logging
-from itertools import chain
 from pathlib import Path
 
 import networkx as nx
@@ -434,7 +433,7 @@ class CompileManager:
                         temp_paths[k] = p
                 elif self.v_zx_type == "XZ" and neigh_z < z:
                     temp_paths[k] = p
-                elif self.v_zx_type == "Y" and neigh_z != z:
+                elif self.v_zx_type == "Y" and (self._kwargs["spatial_y"] is True or neigh_z != z):
                     temp_paths[k] = p
             self.valid_paths = temp_paths
 
