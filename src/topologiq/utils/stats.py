@@ -101,16 +101,42 @@ def plot_counts(
 
         # stems (low -> high) and flat caps
         ax1.vlines(xs, los, highs, colors=color, linewidths=stem_lw, zorder=3)
-        ax1.hlines(los, [x - cap for x in xs], [x + cap for x in xs], colors=color, linewidths=stem_lw, zorder=3)
-        ax1.hlines(highs, [x - cap for x in xs], [x + cap for x in xs], colors=color, linewidths=stem_lw, zorder=3)
+        ax1.hlines(
+            los,
+            [x - cap for x in xs],
+            [x + cap for x in xs],
+            colors=color,
+            linewidths=stem_lw,
+            zorder=3,
+        )
+        ax1.hlines(
+            highs,
+            [x - cap for x in xs],
+            [x + cap for x in xs],
+            colors=color,
+            linewidths=stem_lw,
+            zorder=3,
+        )
         # bold marker at the mode (slightly wider than the caps)
-        ax1.hlines(modes, [x - cap * 1.15 for x in xs], [x + cap * 1.15 for x in xs], colors=color, linewidths=mode_lw, zorder=4)
+        ax1.hlines(
+            modes,
+            [x - cap * 1.15 for x in xs],
+            [x + cap * 1.15 for x in xs],
+            colors=color,
+            linewidths=mode_lw,
+            zorder=4,
+        )
         max_high = max(max_high, *highs)
 
         # legend proxy: stem with caps + a bold mode tick
         range_handles[variant] = Line2D(
-            [0], [0], color=color, linewidth=stem_lw,
-            marker="|", markersize=10, markeredgewidth=stem_lw,
+            [0],
+            [0],
+            color=color,
+            linewidth=stem_lw,
+            marker="|",
+            markersize=10,
+            markeredgewidth=stem_lw,
             label=f"{SERIES_LABELS[variant]} (patch number, range)",
         )
 
@@ -122,9 +148,7 @@ def plot_counts(
             entries = groups[q].get(variant)
             xs.append(float(q))
             if entries:
-                ys.append(
-                    statistics.fmean(int(e["qubits_physical"]) for e in entries)
-                )
+                ys.append(statistics.fmean(int(e["qubits_physical"]) for e in entries))
             else:
                 ys.append(float("nan"))  # break the line at missing points
         if all(math.isnan(y) for y in ys):

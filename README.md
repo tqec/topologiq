@@ -81,12 +81,30 @@ python -m venv .venv
 source .venv/bin/activate  # Linux
 
 # 2.3. Install dependencies
-pip install -r requirements.txt
+pip install .
 
 # Additional steps needed only for contributors
 # 3. Opt for an editable installation
 pip install -e .
 ```
+
+### Optional: verify results with bloq
+`BlockGraph.verify()` checks a finished block graph against a PyZX graph using [bloq](https://github.com/inmzhang/bloq). It needs a small Rust extension, so [install Rust](https://rustup.rs) first. The first build downloads and compiles bloq, which can take several minutes.
+
+```bash
+# Using UV. A later `uv sync` without `--group verify` uninstalls the extension.
+uv sync --group verify
+
+# Using PIP (with the environment activated)
+pip install ./rust/verification
+```
+
+```python
+builder.compile()
+builder.bgraph.verify(pyzx_graph)  # True, or raises an error saying what is wrong
+```
+
+> NB! T gates must be gadgetized. QASM input is gadgetized automatically. For PyZX graphs, run `zx.simplify.gadgetize(graph, graphlike=False)` and `zx.id_simp(graph)` before compiling.
 
 ## 🚀 Documentation
 There is a growing number of examples showing how to use Topologiq in a variety of circumstances.

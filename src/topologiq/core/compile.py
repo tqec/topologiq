@@ -1249,6 +1249,8 @@ class CompileManager:
             "curr_edge_ids": self.winner_p.p if self.winner_p is not None else [],
             "is_cross": self.is_cross,
             "msc_blocks": self.msc_blocks,
+            "conditionals": dict(self.conditionals),
+            "winner_paths": {edge: list(path.p) for edge, path in self.winner_paths.items()},
             "is_final_vis": is_final_vis,
             "iter_fail": iter_fail,
         }

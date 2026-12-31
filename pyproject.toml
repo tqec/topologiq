@@ -78,10 +78,17 @@ integration = [
     "vispy>=0.16.1",
 ]
 
+# Optional verifier for `BlockGraph.verify()`. Building it needs Rust.
+verify = ["verification"]
+
 all = [
   { include-group = "dev" },
   { include-group = "integration" }
 ]
+
+
+[tool.uv.sources]
+verification = { path = "rust/verification" }
 
 
 [tool.deptry.per_rule_ignores]

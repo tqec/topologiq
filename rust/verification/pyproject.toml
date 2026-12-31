@@ -1,0 +1,11 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "verification"
+version = "0.1.0"
+requires-python = ">= 3.10, <3.15"
+
+[tool.maturin]
+module-name = "verification"

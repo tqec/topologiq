@@ -47,9 +47,8 @@ if __name__ == "__main__":
 
     # Loop over available encoding functions
     for num_reps in all_num_reps:
-
         # Name graph
-        graph_name = (f"ht_{num_reps}")
+        graph_name = f"ht_{num_reps}"
 
         # Update user
         print(f"\n#####################\nGRAPH NAME: {graph_name}. \n#####################\n")

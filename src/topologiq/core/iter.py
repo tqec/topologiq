@@ -5,8 +5,6 @@ Usage:
 
 """
 
-from typing import Any
-
 import networkx as nx
 
 from topologiq.core.blocks import ZXBlock

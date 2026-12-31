@@ -16,3 +16,6 @@ assets/mgraph
 # Python 
 .venv/
 **/__pycache__/
+
+# Rust
+rust/**/target/
